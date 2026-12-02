@@ -117,6 +117,9 @@ svg.ic { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none
 .avisos { position: fixed; left: 50%; transform: translateX(-50%); top: calc(64px + env(safe-area-inset-top, 0px)); display: grid; gap: 8px; z-index: 60; width: min(440px, calc(100% - 32px)); pointer-events: none; }
 .aviso { background: #24242c; border: 1px solid var(--borde); border-left: 4px solid #4aa3ff; padding: 11px 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-weight: 600; animation: bajar .2s ease-out; }
 .aviso.ok { border-left-color: var(--verde); } .aviso.error { border-left-color: var(--rojo); }
+.negra { position: fixed; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; text-align: center; color: #3a3a3a; cursor: pointer; touch-action: none; }
+.negra div { display: grid; gap: 6px; font: 600 15px var(--cond); } .negra small { color: #2f2f2f; font-size: 13px; }
+.caja-error { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid rgba(224,27,36,.55); background: rgba(224,27,36,.09); border-radius: 12px; } .caja-error > b { color: #ff8a8f; }
 /* Ventanas (recortar, elegir cuadro de video) */
 .velo { position: fixed; inset: 0; background: rgba(5,5,8,.78); display: grid; place-items: center; z-index: 80; padding: 12px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 .dialogo { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; width: min(620px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 30px 80px rgba(0,0,0,.6); overscroll-behavior: contain; }

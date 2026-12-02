@@ -3,10 +3,10 @@
 // Paneles (medios, gráficos, texto, subtítulos, voz, audio, ajustes) y el
 // inspector, que muestra lo que se puede cambiar del clip elegido.
 // ════════════════════════════════════════════════════════════════════════
-const TITULOS_PANEL = { medios: "Medios", plantillas: "Gráficos del canal", texto: "Texto", subtitulos: "Subtítulos", voz: "Voz del locutor", audio: "Música y efectos", proyecto: "Ajustes" };
+const TITULOS_PANEL = { medios: "Medios", plantillas: "Gráficos del canal", texto: "Texto", subtitulos: "Subtítulos", voz: "Voz del locutor", audio: "Música y efectos", proyecto: "Ajustes", efectos: "Efectos de video", stickers: "Stickers" };
 function Panel() {
   const panel = useTienda((e) => e.panel);
-  const Cuerpo = { medios: PanelMedios, plantillas: PanelPlantillas, texto: PanelTexto, subtitulos: PanelSubtitulos, voz: PanelVoz, audio: PanelAudio, proyecto: PanelProyecto }[panel];
+  const Cuerpo = { medios: PanelMedios, plantillas: PanelPlantillas, texto: PanelTexto, subtitulos: PanelSubtitulos, voz: PanelVoz, audio: PanelAudio, proyecto: PanelProyecto, efectos: PanelEfectos, stickers: PanelStickers }[panel];
   return html`<aside class="panel" aria-label=${TITULOS_PANEL[panel]}><header><h3>${TITULOS_PANEL[panel]}</h3><${Boton} icono="cerrar" tipo="fantasma" chico titulo="Cerrar panel" onClick=${() => Tienda.set({ panel: null })} /></header>
     <div class="cuerpo">${Cuerpo && html`<${Cuerpo} />`}</div></aside>`;
 }
@@ -79,7 +79,7 @@ function PanelPlantillas() {
     <div class="destacado"><b>Vestir el video en un toque</b><div class="nota">Pone intro, mosca con el logo, zócalo, ticker, barra de progreso y cierre, ajustados a lo que dura tu video.</div>
       <div><${Boton} tipo="primario" icono="varita" onClick=${Acciones.vestir}>Vestir con el canal<//></div></div>
     ${Object.entries(grupos).map(([g, nombre]) => {
-      const lista = Plantillas.lista.filter((x) => x.grupo === g); if (!lista.length) return null;
+      const lista = Plantillas.lista.filter((x) => x.grupo === g); if (!lista.length || g === "stickers") return null;   // los stickers tienen su panel
       return html`<div key=${g} class="pila"><div class="rotulo">${nombre}</div><div class="galeria">${lista.map((pl) => html`
         <button key=${pl.id} type="button" class="plantilla" title=${pl.descripcion} onClick=${() => Acciones.agregarGrafico(pl.id)}>
           <${MuestraPlantilla} pl=${pl} formato=${p.formato} /><span>${pl.nombre}</span></button>`)}</div></div>`;
@@ -229,10 +229,17 @@ function PanelProyecto() {
     <${Campo} etiqueta="Formato"><${Opciones} valor=${p.formato.id} opciones=${Object.values(EP.FORMATOS).map((f) => ({ v: f.id, etiqueta: `${f.id} ${f.nombre}` }))} alCambiar=${(v) => Tienda.cambiar((q) => Proyecto.cambiarFormato(q, v), "formato")} /><//>
     <div class="nota">${EP.FORMATOS[p.formato.id].detalle}. Los gráficos se reacomodan solos.</div>
     <${Campo} etiqueta="Fondo (donde no hay video)"><${Color} valor=${p.fondo} alCambiar=${(v) => Tienda.cambiar((q) => ({ ...q, fondo: color(v, Tienda.get().marca) }), "fondo")} /><//>
+    <${SecLienzo} />
+    <div class="separa"></div>
+    <${SecPistas} />
     ${p.formato.id === "9:16" && html`<${Chequeo} id="zona-tiktok" etiqueta="Mostrar lo que tapan los botones de TikTok" valor=${zona} alCambiar=${(v) => Tienda.set({ zonaSegura: v })} />`}
     <div class="separa"></div>
     <${Boton} icono="foto" desactivado=${foto} onClick=${portada}>Guardar foto de portada (cuadro actual)<//>
     <${Boton} icono="sol" onClick=${() => Tienda.set({ pantalla: "marca", volverA: "editor" })}>Mi marca: logo, colores y @usuario<//>
+    <div class="separa"></div>
+    <${SecRespaldo} />
+    <div class="separa"></div>
+    <${SecErrores} />
     <div class="separa"></div>
     <div class="rotulo">Atajos de teclado</div>
     <div class="nota">Espacio reproduce · S corta · Supr borra · Ctrl+D duplica · Ctrl+Z deshace · flechas: cuadro a cuadro (con Shift, de a un segundo)</div>`;
@@ -245,9 +252,9 @@ function Inspector() {
   const { pista, clip: c } = b;
   // En el celular se ve solo la parte que pidió la herramienta (Velocidad, Volumen…), como en CapCut.
   const filtro = chico && typeof sec === "string" ? sec : null, ver = (k) => !filtro || filtro === k;
-  const Cuerpo = c.plantilla ? InspGrafico : pista.tipo === "subtitulos" ? InspSubtitulo : pista.tipo === "audio" ? InspAudio : InspMedio;
+  const Cuerpo = c.fx ? InspEfecto : c.plantilla ? InspGrafico : pista.tipo === "subtitulos" ? InspSubtitulo : pista.tipo === "audio" ? InspAudio : InspMedio;
   const herr = filtro && herramientasClip(p, b).find((h) => h.sec === filtro);
-  const titulo = herr ? herr.et : c.plantilla ? (Plantillas.porId(c.plantilla) || {}).nombre || "Gráfico" : pista.tipo === "subtitulos" ? "Subtítulo" : pista.tipo === "audio" ? "Audio" : pista.tipo === "superpuesta" ? "Video encima" : "Clip";
+  const titulo = herr ? herr.et : c.fx ? Efectos.FX[c.fx] || "Efecto" : c.plantilla ? (Plantillas.porId(c.plantilla) || {}).nombre || "Gráfico" : pista.tipo === "subtitulos" ? "Subtítulo" : pista.tipo === "audio" ? "Audio" : pista.tipo === "superpuesta" ? "Superposición" : "Clip";
   return html`<aside class="inspector" aria-label="Propiedades del clip"><header><h3>${titulo}</h3>
       ${chico ? html`<${Boton} chico tipo="amarillo" icono="check" onClick=${() => Tienda.set({ inspector: false })}>Listo<//>`
         : html`<div class="fila" style=${{ gap: "2px" }}><${Boton} chico icono="tijera" tipo="fantasma" titulo="Cortar en la raya" onClick=${Acciones.dividir} />
@@ -285,8 +292,14 @@ function InspMedio({ p, pista, c, ver, todo }) {
     ${(ver("encuadre") || ver("lugar")) && html`<${Deslizador} id="zoom" etiqueta="Zoom" valor=${enc.zoom || 1} min=${1} max=${3} paso=${0.05} formato=${(v) => v.toFixed(2) + "×"} alCambiar=${(v) => Acciones.cambiar(c.id, { encuadre: { zoom: v } }, "zoom")} />`}
     ${ver("encuadre") && ((enc.zoom || 1) > 1.01 || enc.modo === "cubrir") ? html`<${Deslizador} id="pos-x" etiqueta="Correr a los costados" valor=${enc.x || 0} min=${-0.5} max=${0.5} paso=${0.01} formato=${(v) => Math.round(v * 100)} alCambiar=${(v) => Acciones.cambiar(c.id, { encuadre: { x: v } }, "encuadre")} />
       <${Deslizador} id="pos-y" etiqueta="Correr arriba/abajo" valor=${enc.y || 0} min=${-0.5} max=${0.5} paso=${0.01} formato=${(v) => Math.round(v * 100)} alCambiar=${(v) => Acciones.cambiar(c.id, { encuadre: { y: v } }, "encuadre")} />` : null}
-    ${ver("encuadre") && html`<${Campo} etiqueta="Movimiento"><${Opciones} valor=${enc.movimiento || "ninguno"} opciones=${deObjeto(Compositor.MOVIMIENTOS)} alCambiar=${(v) => Acciones.cambiar(c.id, { encuadre: { movimiento: v } }, "movimiento")} /><//>`}
-    ${ver("filtro") && html`<${Campo} etiqueta="Filtro"><${Opciones} valor=${(c.filtro && c.filtro.tipo) || "ninguno"} opciones=${deObjeto(Compositor.FILTROS)} alCambiar=${(v) => Acciones.cambiar(c.id, { filtro: { tipo: v } }, "filtro")} /><//>`}
+    ${ver("encuadre") && html`<${Campo} etiqueta="Movimiento de cámara"><${Opciones} valor=${enc.movimiento || "ninguno"} opciones=${deObjeto(Compositor.MOVIMIENTOS)} alCambiar=${(v) => Acciones.cambiar(c.id, { encuadre: { movimiento: v } }, "movimiento")} /><//>`}
+    ${ver("filtro") && html`${sep}<${SecFiltro} c=${c} />`}
+    ${ver("ajuste") && html`${todo && html`<div class="rotulo">Ajustar el color</div>`}<${SecAjuste} c=${c} />`}
+    ${ver("animacion") && html`${sep}${todo && html`<div class="rotulo">Animación</div>`}<${SecAnimacion} c=${c} porDefecto=${principal ? "ninguna" : "pop"} />`}
+    ${ver("mezcla") && html`${sep}<${SecMezcla} c=${c} encima=${!principal} />`}
+    ${ver("mascara") && !principal && html`${sep}${todo && html`<div class="rotulo">Máscara</div>`}<${SecMascara} c=${c} />`}
+    ${ver("croma") && !principal && m.tipo !== "audio" && html`${sep}${todo && html`<div class="rotulo">Croma</div>`}<${SecCroma} c=${c} />`}
+    ${ver("voz") && m.tipo === "video" && m.tieneAudio !== false && html`${sep}${todo && html`<div class="rotulo">Voz</div>`}<${SecVoz} c=${c} />`}
     ${ver("transicion") && principal && idx > 0 && html`${sep}
       <${Campo} etiqueta="Transición al entrar"><${Opciones} valor=${(c.transicion && c.transicion.tipo) || "ninguna"} opciones=${deObjeto(Compositor.TRANSICIONES)} alCambiar=${(v) => Acciones.cambiar(c.id, { transicion: { tipo: v, dur: (c.transicion && c.transicion.dur) || 0.5 } }, "transición")} /><//>
       ${c.transicion && c.transicion.tipo !== "ninguna" && html`<${Deslizador} id="trans-dur" etiqueta="Duración de la transición" valor=${c.transicion.dur || 0.5} min=${0.2} max=${1.5} paso=${0.05} formato=${seg} alCambiar=${(v) => Acciones.cambiar(c.id, { transicion: { dur: v } }, "transición")} />`}`}
@@ -296,8 +309,11 @@ function InspMedio({ p, pista, c, ver, todo }) {
       <${Campo} etiqueta="Lugar"><div class="segmentos">${[["arribaIzq", "Arriba izq."], ["arribaDer", "Arriba der."], ["centro", "Centro"], ["abajoIzq", "Abajo"], ["partida", "Pantalla partida"]].map(([v, e]) => html`<button key=${v} type="button" onClick=${() => posicion(v)}>${e}</button>`)}</div><//>
       <div class="nota">También lo podés arrastrar en la vista y agrandarlo con la manija amarilla.</div>
       <${Campo} etiqueta="Marco"><${Opciones} valor=${cj.marco || "ninguno"} opciones=${deObjeto(Compositor.MARCOS)} alCambiar=${(v) => Acciones.cambiar(c.id, { caja: { marco: v } }, "marco")} /><//>
+      ${cj.marco && cj.marco !== "ninguno" && html`<${Deslizador} id="grosor" etiqueta="Grosor del marco" valor=${cj.grosor ?? 10} min=${2} max=${40} paso=${1} formato=${(v) => v + " px"} alCambiar=${(v) => Acciones.cambiar(c.id, { caja: { grosor: v } }, "marco")} />`}
       <${Deslizador} id="radio" etiqueta="Esquinas redondeadas" valor=${cj.radio || 0} min=${0} max=${80} paso=${1} formato=${(v) => v + " px"} alCambiar=${(v) => Acciones.cambiar(c.id, { caja: { radio: v } }, "esquinas")} />
-      <${Campo} etiqueta="Etiqueta arriba (opcional)" para="etiqueta"><input id="etiqueta" class="entrada" placeholder="EN VIVO, ARCHIVO, CÁMARA 2…" value=${cj.etiqueta || ""} onInput=${(e) => Acciones.cambiar(c.id, { caja: { etiqueta: e.target.value } }, "etiqueta")} /><//>`}`;
+      <${Campo} etiqueta="Etiqueta arriba (opcional)" para="etiqueta"><input id="etiqueta" class="entrada" placeholder="EN VIVO, ARCHIVO, CÁMARA 2…" value=${cj.etiqueta || ""} onInput=${(e) => Acciones.cambiar(c.id, { caja: { etiqueta: e.target.value } }, "etiqueta")} /><//>
+      <${SecClaves} c=${c} pista=${pista} />`}
+    ${ver("mas") && html`${sep}${todo && html`<div class="rotulo">Más</div>`}<${SecMas} pista=${pista} c=${c} />`}`;
 }
 function CampoParam({ d, valor, alCambiar }) {
   const v = valor !== undefined ? valor : d.defecto, idc = "param-" + d.clave;
@@ -323,7 +339,10 @@ function InspGrafico({ p, c, ver, todo }) {
     <${Deslizador} id="graf-escala" etiqueta="Tamaño" valor=${cj.escala || 1} min=${0.3} max=${2.5} paso=${0.05} formato=${(v) => Math.round(v * 100) + " %"} alCambiar=${(v) => Acciones.cambiar(c.id, { caja: { escala: v } }, "tamaño")} />
     <${Deslizador} id="graf-rot" etiqueta="Girar" valor=${Math.round(((cj.rot || 0) * 180) / Math.PI)} min=${-45} max=${45} paso=${1} formato=${(v) => v + "°"} alCambiar=${(v) => Acciones.cambiar(c.id, { caja: { rot: (v * Math.PI) / 180 } }, "girar")} />
     ${(cj.x || cj.y || (cj.escala && cj.escala !== 1) || cj.rot) ? html`<${Boton} chico icono="centro" onClick=${() => Acciones.cambiar(c.id, { caja: { x: 0, y: 0, escala: 1, rot: 0 } }, "volver al lugar")}>Volver a su lugar<//>` : null}
-    <div class="nota">Arrastralo en la vista para moverlo; la manija amarilla lo agranda.</div>`}`;
+    <${Deslizador} id="graf-opa" etiqueta="Opacidad" valor=${c.opacidad ?? 1} min=${0.05} max=${1} paso=${0.05} formato=${(v) => Math.round(v * 100) + " %"} alCambiar=${(v) => Acciones.cambiar(c.id, { opacidad: v }, "opacidad")} />
+    <div class="nota">Arrastralo en la vista para moverlo; la manija amarilla lo agranda.</div>
+    <${SecClaves} c=${c} pista=${{ tipo: "grafico" }} />`}
+    ${ver("animacion") && html`${todo && html`<div class="separa"></div><div class="rotulo">Animación (además de la propia)</div>`}<${SecAnimacion} c=${c} />`}`;
 }
 function InspSubtitulo({ c }) {
   return html`<${Campo} etiqueta="Texto" para="sub-texto"><textarea id="sub-texto" class="entrada" value=${c.texto} onInput=${(e) => Acciones.cambiar(c.id, { texto: e.target.value, palabras: null }, "texto")}></textarea><//>
@@ -338,5 +357,7 @@ function InspAudio({ c, ver, todo }) {
     ${ver("acortar") && html`<${Acortar} c=${c} />`}
     ${ver("velocidad") && html`<${Deslizador} id="aud-vel" etiqueta="Velocidad" valor=${c.velocidad || 1} min=${0.5} max=${2} paso=${0.05} formato=${(v) => v.toFixed(2) + "×"} alCambiar=${(v) => Acciones.cambiar(c.id, { velocidad: v }, "velocidad")} />`}
     ${todo && m.palabras && html`<${Boton} icono="subs" onClick=${() => { Tienda.cambiar((q) => Proyecto.agregarSubtitulos(q, Subtitulos.desdeVoz(c, m)), "subtítulos"); Tienda.aviso("Subtítulos creados", "ok"); }}>Crear subtítulos de esta voz<//>`}
-    ${todo && m.texto && html`<div class="nota">“${m.texto}”</div>`}`;
+    ${todo && m.texto && html`<div class="nota">“${m.texto}”</div>`}
+    ${ver("voz") && html`${todo && html`<div class="separa"></div><div class="rotulo">Voz</div>`}<${SecVoz} c=${c} />`}
+    ${ver("mas") && html`${todo && html`<div class="separa"></div>`}<${SecMas} pista=${{ tipo: "audio" }} c=${c} />`}`;
 }

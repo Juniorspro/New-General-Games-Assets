@@ -54,16 +54,18 @@ const Acciones = {
       Diseno.aplicar(c, p.diseno === "auto" ? variedad[i % variedad.length] : p.diseno, p.texto.trim() || Textos.tituloLocal(p.es, semilla + i));
       creaciones[c.id] = c; lote.push(c.id); Almacen.guardarCreacion(c);
     }
-    Estado.set({ creaciones, lote, pantalla: "resultados", tareas: Object.fromEntries(lote.map((k) => [k, { estado: "pensando", texto: "Preparando…" }])) });
+    Estado.set({ creaciones, lote, pantalla: "resultados", creando: true, tareas: Object.fromEntries(lote.map((k) => [k, { estado: "pensando", texto: "Preparando…" }])) });
     window.scrollTo(0, 0);
     const n = lote.length, titulo = n === 1 ? "Creando tu miniatura" : `Creando ${n} miniaturas`;
     Plataforma.trabajo("inicio", titulo, "Podés salir de la app: te aviso cuando estén", -1);
+    try {
     const vistos = {};
     const fab = Motores.crear(pedido, p.cantidad, (tareas) => {
       const nuevas = { ...Estado.get().tareas };
       for (const t of tareas) {
-        const cid = lote[t.i]; nuevas[cid] = { estado: t.estado, texto: t.texto, motor: t.motor, provisional: t.provisional, avance: t.avance };
+        const cid = lote[t.i]; nuevas[cid] = { estado: t.estado, texto: t.texto, motor: t.motor, provisional: t.provisional, avance: t.avance, error: t.error };
         if (t.blob && vistos[cid] !== t.blob) { vistos[cid] = t.blob; ponerFondo(cid, t.blob, t.motor); }
+        if (t.estado === "error" && !vistos["e" + cid]) { vistos["e" + cid] = true; Registro.anotar("crear la miniatura " + (t.i + 1), new Error(t.error || "sin motivo")); }
       }
       Estado.set({ tareas: nuevas });
       const hechas = tareas.filter((t) => t.estado === "listo" || t.estado === "error").length;
@@ -81,7 +83,11 @@ const Acciones = {
     if (ok && leerLS("descargar-solas", Plataforma.android)) for (const k of listas) if (await guardarComo(Estado.get().creaciones[k], true)) bajadas++;
     const fin = ok === n ? (ok === 1 ? "¡Tu miniatura está lista!" : `¡Listas las ${ok}!`) : `Salieron ${ok} de ${n}`;
     aviso(fin + (bajadas ? (Plataforma.android ? " Ya están en Descargas/Papuchon." : " Descargadas.") : ""), ok ? "ok" : "error", 5000);
-    Plataforma.trabajo(ok ? "fin" : "error", fin, bajadas ? `En Descargas/Papuchon (${bajadas})` : "Abrí la app para verlas", 100);
+    Plataforma.trabajo(ok ? "fin" : "error", fin, bajadas ? `En ${carpetaLinda(Plataforma.ultimaCarpeta)} (${bajadas})` : "Abrí la app para verlas", 100);
+    } catch (er) {
+      aviso("Algo falló al crear: " + Registro.anotar("crear", er) + " (Motores → Copiar el error)", "error", 8000);
+      Plataforma.trabajo("error", "No se pudieron crear", er.message || "error", -1);
+    } finally { Estado.set({ creando: false }); }
   },
   // Otro fondo para una miniatura ya hecha (mismo pedido, otra semilla).
   async otraVez(cid) {
@@ -184,6 +190,7 @@ function TarjetaResultado({ cid }) {
       ${!listo && t.estado !== "error" && html`<div class="estado-gen"><span class="girando"></span><span>${t.texto || "Creando…"}</span>${t.provisional && html`<em>versión rápida; ya viene la mejor</em>`}</div>`}
       ${t.estado === "error" && html`<div class="estado-gen error">No salió el fondo. Tocá “Otra” para probar de nuevo.</div>`}
       </div>
+    ${t.estado === "error" && html`<${CajaError} titulo="Por qué no salió" mensaje=${t.error} />`}
     ${motor && html`<div class=${"hecha m-" + c.fondo.motor}>Fondo: ${motor.nombre}${t.provisional ? " (rápida)" : ""}</div>`}
     <div class="acciones">
       <${Boton} tipo="rojo" icono="bajar" onClick=${() => guardarComo(c)}>Guardar<//>
@@ -325,12 +332,46 @@ function PanelAgregar({ c, el, cambiar }) {
     const e = Diseno.elem(tipo, base); n.elementos.push(e); Estado.set({ seleccion: { tipo: "elemento", id: e.id } });
   });
   const setE = (o) => cambiar((n) => { const e = n.elementos.find((x) => x.id === el.id); if (e) Object.assign(e, o); });
+  // Superposición: foto o cuadro de un video, recortada, encima de la miniatura.
+  const superponer = async () => {
+    const r = await elegirYRecortar({ titulo: "¿Qué parte va encima?" }); if (!r) return;
+    const base = await Imagenes.poner(r.original), k = r.corte ? await Imagenes.poner(r.blob) : base;
+    cambiar((n) => { const e = Diseno.elem("imagen", { x: 0.3, y: 0.45, escala: 1.3, rot: 0, img: k, base, corte: r.corte, opacidad: 1, forma: "redondo", borde: 0.008, colorBorde: "#FFFFFF", sombra: true }); n.elementos.push(e); Estado.set({ seleccion: { tipo: "elemento", id: e.id } }); });
+    aviso("Listo: arrastrala para ubicarla", "ok");
+  };
+  const [quitando, setQuitando] = useState(false);
+  const recortarEncima = async () => {
+    const base = el.base || el.img, im = await Imagenes.traer(base); if (!im) return;
+    const r = await pedirModal("recortar", { imagen: im, titulo: "Recortar la superposición", corte: el.corte }); if (!r || r === "entera") return;
+    const k = await Imagenes.poner(r.blob), vieja = el.img; setE({ img: k, base, corte: r.corte, recortada: false });
+    if (vieja !== base) Imagenes.borrar(vieja);
+  };
+  const quitarFondo = async () => {
+    if (!Recorte.puede()) { aviso("Acá no se puede quitar el fondo", "info"); return; }
+    setQuitando(true);
+    try {
+      const b = await Almacen.imagen(el.img), r = b && (await Recorte.recortar(b));
+      if (!r) { aviso("No encontré una persona en esa foto", "info", 4000); return; }
+      const k = await Imagenes.poner(r.blob), vieja = el.img; setE({ img: k, recortada: true, forma: "rect" });
+      if (vieja !== el.base) Imagenes.borrar(vieja);
+      aviso("Listo: fondo quitado", "ok");
+    } catch (e) { aviso("No pude quitar el fondo: " + Registro.anotar("quitar fondo", e), "error", 6000); }
+    finally { setQuitando(false); }
+  };
   return html`<div class="pila">
-    <div class="agregables">${Object.entries(Diseno.ELEMENTOS).map(([k, n]) => html`<button key=${k} type="button" class="agregable" onClick=${() => agregar(k)}>${n}</button>`)}</div>
+    <button type="button" class="subir" onClick=${superponer}><${Icono} n="superponer" t=${28} /><span><b>Superposición</b><small>Una foto o un cuadro de un video encima de la miniatura. Se recorta, se le quita el fondo y se mueve con el dedo.</small></span></button>
+    <div class="agregables">${Object.entries(Diseno.ELEMENTOS).filter(([k]) => k !== "imagen").map(([k, n]) => html`<button key=${k} type="button" class="agregable" onClick=${() => agregar(k)}>${n}</button>`)}</div>
     ${el ? html`<div class="pila elegido"><div class="titulo-campo">${Diseno.ELEMENTOS[el.tipo] || "Elemento"} elegido</div>
       ${el.tipo === "emoji" ? html`<div class="emojis">${EMOJIS.map((x) => html`<button key=${x} type="button" class=${el.texto === x ? "si" : ""} onClick=${() => setE({ texto: x })}>${x}</button>`)}</div>`
         : ["sello", "etiqueta", "numero", "rayos"].includes(el.tipo) && html`<input class="entrada" aria-label="Texto del elemento" value=${el.texto} onInput=${(e) => setE({ texto: e.target.value.toUpperCase() })} />`}
-      ${!["emoji", "logo"].includes(el.tipo) && html`<${Colores} valor=${el.color} alCambiar=${(v) => setE({ color: v })} />`}
+      ${el.tipo === "imagen" && html`<div class="fila"><${Boton} chico icono="recortar" onClick=${recortarEncima}>Recortar<//><${Boton} chico icono="persona" desactivado=${quitando} onClick=${quitarFondo}>${quitando ? "Quitando…" : "Quitar el fondo"}<//>
+          ${el.recortada && html`<${Boton} chico tipo="fantasma" onClick=${() => setE({ img: el.base, recortada: false, corte: null })}>Volver a la foto entera<//>`}</div>
+        ${!el.recortada && html`<${Chips} etiqueta="Forma" valor=${el.forma || "redondo"} opciones=${[{ v: "rect", etiqueta: "Recta" }, { v: "redondo", etiqueta: "Redondeada" }, { v: "circulo", etiqueta: "Círculo" }]} alCambiar=${(v) => setE({ forma: v })} />`}
+        <${Deslizador} id="e-opa" etiqueta="Opacidad" valor=${el.opacidad ?? 1} min=${0.1} max=${1} paso=${0.05} formato=${(v) => Math.round(v * 100) + " %"} alCambiar=${(v) => setE({ opacidad: v })} />
+        <${Deslizador} id="e-borde" etiqueta="Borde" valor=${el.borde ?? 0.008} min=${0} max=${0.03} paso=${0.001} formato=${(v) => Math.round(v * 1000)} alCambiar=${(v) => setE({ borde: v })} />
+        <div class="titulo-campo">Color del borde</div><${Colores} valor=${el.colorBorde || "#FFFFFF"} alCambiar=${(v) => setE({ colorBorde: v })} />
+        <label class="chequeo" for="e-sombra"><input id="e-sombra" type="checkbox" checked=${el.sombra !== false} onChange=${(ev) => setE({ sombra: ev.target.checked })} />Sombra</label>`}
+      ${!["emoji", "logo", "imagen"].includes(el.tipo) && html`<${Colores} valor=${el.color} alCambiar=${(v) => setE({ color: v })} />`}
       <${Deslizador} id="e-esc" etiqueta="Tamaño" valor=${el.escala} min=${0.3} max=${3} paso=${0.05} formato=${(v) => Math.round(v * 100) + " %"} alCambiar=${(v) => setE({ escala: v })} />
       <${Deslizador} id="e-rot" etiqueta="Girar" valor=${el.rot} min=${-180} max=${180} paso=${1} formato=${(v) => v + "°"} alCambiar=${(v) => setE({ rot: v })} />
       <${BorrarSeguro} titulo="Borrar" onClick=${() => { cambiar((n) => { n.elementos = n.elementos.filter((x) => x.id !== el.id); }); Estado.set({ seleccion: null }); }} /></div>`
@@ -359,7 +400,7 @@ function PantallaGaleria() {
       : html`<div class="galeria">${lista.map((c) => html`<article key=${c.id} class="pieza">
           <button type="button" class="pieza-img" style=${{ aspectRatio: `${MP.FORMATOS[c.formato].ancho} / ${MP.FORMATOS[c.formato].alto}` }} onClick=${() => { Estado.set((e) => ({ creaciones: { ...e.creaciones, [c.id]: c }, editando: c.id, seleccion: null, pantalla: "editor" })); window.scrollTo(0, 0); }} aria-label="Abrir">${c.mini ? html`<img src=${c.mini} alt="" />` : html`<${Icono} n="imagen" />`}</button>
           <div class="fila pieza-pie"><${Boton} chico icono="bajar" titulo="Guardar" onClick=${() => guardarComo(c)} /><span class="nota">${MP.FORMATOS[c.formato].nombre}</span>
-            <${BorrarSeguro} onClick=${async () => { await Almacen.borrarCreacion(c.id); for (const k of new Set([c.fondo.img, c.fondo.base, c.persona && c.persona.base && c.persona.img])) if (k) Imagenes.borrar(k); setLista(lista.filter((x) => x.id !== c.id)); }} /></div></article>`)}</div>`}
+            <${BorrarSeguro} onClick=${async () => { await Almacen.borrarCreacion(c.id); for (const k of new Set([c.fondo.img, c.fondo.base, c.persona && c.persona.base && c.persona.img, ...(c.elementos || []).flatMap((e) => [e.img, e.base])])) if (k) Imagenes.borrar(k); setLista(lista.filter((x) => x.id !== c.id)); }} /></div></article>`)}</div>`}
   </main>`;
 }
 
@@ -397,6 +438,11 @@ function PantallaMotores() {
       </article>`;
     })}</div>
     <label class="chequeo tarjeta" for="bajar-solas"><input id="bajar-solas" type="checkbox" checked=${leerLS("descargar-solas", Plataforma.android)} onChange=${(e) => { guardarLS("descargar-solas", e.target.checked); f((n) => n + 1); }} />Descargar solas las miniaturas cuando terminan${Plataforma.android ? " (a Descargas/Papuchon)" : ""}</label>
+    <section class="tarjeta pila"><div class="titulo-campo">Si algo falla</div>
+      <p class="nota">${Registro.lista.length ? `Hay ${Registro.lista.length} errores anotados. El último: ${Registro.lista[Registro.lista.length - 1].donde} — ${Registro.lista[Registro.lista.length - 1].msj}` : "No hay errores anotados."}</p>
+      <div class="fila"><${Boton} chico icono="copiar" onClick=${async () => aviso((await Registro.copiar()) ? "Copiado: pegalo en el chat" : "No se pudo copiar", "ok")}>Copiar el error<//>
+        ${Plataforma.android && html`<${Boton} chico icono="compartir" onClick=${() => window.AndroidPapuchon.compartirTexto(Registro.texto())}>Mandarlo<//>`}
+        ${Registro.lista.length > 0 && html`<${Boton} chico tipo="fantasma" onClick=${() => { Registro.borrar(); f((x) => x + 1); }}>Borrar la lista<//>`}</div></section>
     <p class="nota pie">Versión ${MP.VERSION}. Todo lo que hacés queda guardado en este teléfono.</p>
   </main>`;
 }
@@ -406,7 +452,8 @@ function App() {
   const pantalla = useEstado((e) => e.pantalla);
   useEffect(() => { Diseno.listo().then(() => Estado.set((e) => ({ version: e.version + 1 }))); }, []);
   const P = { crear: PantallaCrear, resultados: PantallaResultados, editor: PantallaEditor, galeria: PantallaGaleria, motores: PantallaMotores }[pantalla] || PantallaCrear;
-  return html`<${Encabezado} /><${P} /><${Navegacion} /><${ModalActual} /><${Avisos} />`;
+  const creando = useEstado((e) => e.creando);
+  return html`<${Encabezado} /><${P} /><${Navegacion} /><${ModalActual} /><${Avisos} /><${PantallaNegra} activo=${!!creando} texto="Creando las miniaturas…" />`;
 }
 // Botón de atrás del celular (app de Android).
 window.epAtras = () => {

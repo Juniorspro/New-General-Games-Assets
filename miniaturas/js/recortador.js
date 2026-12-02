@@ -100,7 +100,7 @@ function DialogoRecortar({ datos, ok }) {
   const restablecer = () => { setGiro(0); setEspejo(false); if (vista && !giro && !espejo) setRect(conProporcion(TODA, prop, anchoDe(vista), altoDe(vista))); };
   const listo = async () => {
     const c = recortarA(vista, rect);
-    ok({ blob: await new Promise((r) => c.toBlob(r, datos.png ? "image/png" : "image/jpeg", 0.93)), corte: { rect, giro, espejo } });
+    ok({ blob: await aBlob(c, datos.png ? "image/png" : "image/jpeg", 0.93), corte: { rect, giro, espejo } });
   };
   return html`<div class="velo"><div class="dialogo" role="dialog" aria-modal="true" aria-label=${datos.titulo || "Recortar"}>
     <header><h2>${datos.titulo || "Recortar"}</h2><${Boton} icono="cerrar" tipo="fantasma" titulo="Cancelar" onClick=${() => ok(null)} /></header>
@@ -121,7 +121,7 @@ function DialogoCuadro({ datos, ok }) {
   const ir = (v) => { setT(v); const el = ref.current; if (el) el.currentTime = v; };
   const usar = async () => {
     const v = ref.current, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
-    c.getContext("2d").drawImage(v, 0, 0); ok(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.93)));
+    c.getContext("2d").drawImage(v, 0, 0); ok(await aBlob(c, "image/jpeg", 0.93));
   };
   return html`<div class="velo"><div class="dialogo" role="dialog" aria-modal="true" aria-label="Elegir un cuadro del video">
     <header><h2>Elegí el cuadro</h2><${Boton} icono="cerrar" tipo="fantasma" titulo="Cancelar" onClick=${() => ok(null)} /></header>

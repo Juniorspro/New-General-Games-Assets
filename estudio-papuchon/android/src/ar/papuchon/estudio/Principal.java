@@ -2,6 +2,7 @@ package ar.papuchon.estudio;
 
 import android.Manifest;
 import ar.papuchon.comun.PuenteBase;
+import ar.papuchon.comun.WebPapuchon;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -48,7 +49,7 @@ public class Principal extends Activity {
     static final String ORIGEN = "https://appassets.androidplatform.net/";
     static final int ELEGIR = 1, PERMISOS = 2;
 
-    WebView web;
+    WebPapuchon web;
     ValueCallback<Uri[]> alElegir;
     PermissionRequest pedidoPendiente;
 
@@ -59,7 +60,7 @@ public class Principal extends Activity {
         w.setStatusBarColor(Color.parseColor("#0d0d10"));
         w.setNavigationBarColor(Color.parseColor("#16161b"));
 
-        web = new WebView(this);
+        web = new WebPapuchon(this);   // sigue trabajando con la app atrás mientras exporta o crea
         web.setBackgroundColor(Color.parseColor("#0d0d10"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -186,9 +187,12 @@ public class Principal extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
-    @Override protected void onPause() { super.onPause(); web.evaluateJavascript("window.Motor && Motor.parar()", null); }
+    // Motor es un const global: no cuelga de window (antes esto no frenaba nada).
+    @Override protected void onPause() { super.onPause(); web.evaluateJavascript("typeof Motor !== 'undefined' && Motor.parar()", null); }
+    @Override protected void onStart() { super.onStart(); if (web != null) web.avisarAtras(false); }
+    @Override protected void onStop() { super.onStop(); if (web != null) web.avisarAtras(true); }
 
     /** Lo que el editor le pide a Android: descargar a Descargas/Papuchon, compartir y
      *  seguir exportando en segundo plano (todo eso vive en ar.papuchon.comun.PuenteBase). */
-    class Puente extends PuenteBase { Puente() { super(Principal.this); } }
+    class Puente extends PuenteBase { Puente() { super(Principal.this, Principal.this.web); } }
 }

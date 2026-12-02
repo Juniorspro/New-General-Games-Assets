@@ -8,8 +8,8 @@
 function Inicio() {
   const [proyectos, setProyectos] = useState(null), [uso, setUso] = useState(null), [creando, setCreando] = useState(false);
   useMedios();
-  const cargar = () => Almacen.proyectos().then(setProyectos);
-  useEffect(() => { cargar(); Almacen.uso().then(setUso); }, []);
+  const cargar = () => Almacen.proyectos().then(setProyectos), vp = useTienda((e) => e.versionProyectos);
+  useEffect(() => { cargar(); Almacen.uso().then(setUso); }, [vp]);
   const miniDe = (p) => {
     const k = p.pistas.find((x) => x.tipo === "video"), c = k && k.clips[0], m = c && Medios.datos(c.medio);
     return m && m.miniaturas && m.miniaturas[0];
@@ -46,6 +46,7 @@ function Inicio() {
               <${BorrarSeguro} titulo="Borrar el video" onClick=${async () => { await Almacen.borrarProyecto(p.id); cargar(); }} /></div></div>
         </article>`; })}</div>`}
     </section>
+    <section class="pila"><${SecRespaldo} /></section>
     <p class="nota">Todo queda guardado en este navegador; nada se sube a ningún lado. Versión ${EP.VERSION}.</p>
   </div></main>`;
 }
@@ -120,16 +121,16 @@ function MiMarca() {
 function DialogoExportar() {
   const p = useTienda((e) => e.proyecto), [cal, setCal] = useState(leerLS("calidad", "alta")), [estado, setEstado] = useState("listo");
   const [av, setAv] = useState({ f: 0, txt: "" }), [res, setRes] = useState(null), [error, setError] = useState(""), ref = useRef(null), cancelar = useRef(false), url = useRef(null);
-  const [guardado, setGuardado] = useState(false);
+  const [guardado, setGuardado] = useState(false), [guardando, setGuardando] = useState(false), [errorGuardar, setErrorGuardar] = useState(""), [fps, setFps] = useState(leerLS("fps", p.formato.fps || 30));
   const D = Proyecto.duracion(p), cerrar = () => { if (estado === "exportando") { cancelar.current = true; return; } Tienda.set({ exportando: false }); };
   useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); }, []);
   const empezar = async () => {
-    guardarLS("calidad", cal); cancelar.current = false; setEstado("exportando"); setError(""); setGuardado(false);
+    guardarLS("calidad", cal); guardarLS("fps", fps); cancelar.current = false; setEstado("exportando"); setError(""); setGuardado(false); setErrorGuardar("");
     try {
       // En Android el aviso de trabajo sigue hasta que el video queda en Descargas: si se cortara
       // al terminar de exportar, con la app atrás Android la congela en medio de la escritura.
       const r = await Exportador.exportar(p, {
-        calidad: cal, cancelado: () => cancelar.current, despues: Plataforma.android ? "Guardando en Descargas…" : null,
+        calidad: cal, fps, cancelado: () => cancelar.current, despues: Plataforma.android ? "Guardando en Descargas…" : null,
         alAvance: (f, cv, txt) => { setAv({ f, txt: txt || "" }); const c = ref.current; if (cv && c) { const g = c.getContext("2d"); g.drawImage(cv, 0, 0, c.width, c.height); } },
       });
       url.current = URL.createObjectURL(r.blob); setRes(r); setEstado("hecho");
@@ -140,36 +141,45 @@ function DialogoExportar() {
       }
     } catch (e) {
       if (e.message === "cancelado") { setEstado("listo"); Tienda.aviso("Exportación cancelada", "info"); }
-      else { console.error(e); setError(e.message || String(e)); setEstado("error"); }
+      else { console.error(e); setError(Registro.anotar("exportar", e, `${cal}, ${fps} cuadros, ${p.formato.id}, ${fmtTiempo(D)}`) || "error sin detalle"); setEstado("error"); }
     }
     Motor.pedirCuadro();
   };
   const guardar = async (r = res) => {
-    try { const como = await Plataforma.guardarArchivo(r.blob, r.nombre); setGuardado(true); Tienda.aviso(Plataforma.android ? "Descargado en Descargas/Papuchon" : como === "guardado" ? "Video guardado" : "Descargando " + r.nombre, "ok", 4500); return true; }
-    catch (e) { Tienda.aviso(e.message, "error", 6000); return false; }
+    setGuardando(true); setErrorGuardar("");
+    try { const como = await Plataforma.guardarArchivo(r.blob, r.nombre); setGuardado(true); Tienda.aviso(Plataforma.android ? "Guardado en " + carpetaLinda(Plataforma.ultimaCarpeta) : como === "guardado" ? "Video guardado" : "Descargando " + r.nombre, "ok", 4500); return true; }
+    catch (e) { setErrorGuardar(e.message || String(e)); return false; }
+    finally { setGuardando(false); }
   };
+  const audio = async () => { try { const r = await Exportador.soloAudio(p); await Plataforma.guardarArchivo(r.blob, r.nombre); Tienda.aviso("Audio guardado: " + r.nombre, "ok"); } catch (e) { Tienda.aviso(Registro.anotar("solo audio", e), "error", 6000); } };
   const compartir = async () => { try { await Plataforma.compartir(res.blob, res.nombre, Tienda.get().marca.nombre); } catch (e) { if (e.name !== "AbortError") Tienda.aviso("No se pudo compartir: " + e.message, "error"); } };
   const ar = `${p.formato.ancho} / ${p.formato.alto}`, pw = 240, ph = Math.round((pw * p.formato.alto) / p.formato.ancho);
   return html`<${Dialogo} titulo=${estado === "hecho" ? "¡Video listo!" : "Exportar video"} alCerrar=${cerrar}>
     ${estado === "listo" && html`
       <div class="fila-datos"><span>Duración <b>${fmtTiempo(D, true)}</b></span><span>Formato <b>${p.formato.id}</b></span><span>Cuadros <b>${Math.ceil(D * (p.formato.fps || 30))}</b> a ${p.formato.fps || 30} por segundo</span></div>
       <${Campo} etiqueta="Calidad"><${Opciones} valor=${cal} opciones=${deObjeto(Exportador.CALIDADES)} alCambiar=${setCal} /><//>
-      <div class="nota">Se arma cuadro por cuadro: en una compu tarda más o menos lo que dura el video; en el celular puede tardar el doble. ${Plataforma.android ? "Podés salir de la app o apagar la pantalla: sigue exportando, te avisa en la barra de notificaciones y se descarga sola en Descargas/Papuchon." : "No cierres esta pestaña mientras tanto (la pantalla no se apaga sola)."}</div>
-      <${Boton} tipo="primario" grande icono="exportar" onClick=${empezar}>Exportar MP4<//>`}
+      <${Campo} etiqueta="Cuadros por segundo"><${Opciones} valor=${String(fps)} opciones=${deObjeto(Exportador.CUADROS)} alCambiar=${(v) => setFps(+v)} /><//>
+      <div class="nota">Se arma cuadro por cuadro: en una compu tarda más o menos lo que dura el video; en el celular puede tardar el doble. ${Plataforma.android ? "Dejalo trabajando: a los 20 s la pantalla se pone negra sola (sigue igual de rápido) y al terminar se descarga solo en Descargas/Papuchon." : "No cierres esta pestaña mientras tanto (la pantalla no se apaga sola)."}</div>
+      <${Boton} tipo="primario" grande icono="exportar" onClick=${empezar}>Exportar MP4<//>
+      <${Boton} tipo="fantasma" icono="musica" onClick=${audio}>Exportar solo el audio (WAV)<//>`}
     ${estado === "exportando" && html`
       <canvas ref=${ref} width=${pw} height=${ph} class="prev-export" style=${{ "--ar": ar, width: "auto", height: Math.min(ph, 320) + "px", margin: "0 auto" }}></canvas>
       <${Avance} f=${av.f} /><div class="fila" style=${{ justifyContent: "space-between" }}><span class="nota">${av.txt || "Preparando…"}</span><b>${Math.round(av.f * 100)} %</b></div>
-      <${Boton} tipo="fantasma" onClick=${() => { cancelar.current = true; }}>Cancelar<//>`}
+      <div class="fila">${Plataforma.tactil && html`<${Boton} icono="ojoNo" onClick=${() => apagarPantalla && apagarPantalla()}>Apagar la pantalla (sigue trabajando)<//>`}
+        <${Boton} tipo="fantasma" onClick=${() => { cancelar.current = true; }}>Cancelar<//></div>`}
+    <${PantallaNegra} activo=${Plataforma.tactil && (estado === "exportando" || guardando)} texto=${guardando ? "Guardando el video…" : "Exportando el video"} avance=${guardando ? null : av.f * 100} />
     ${estado === "hecho" && res && html`
       <video class="prev-export" style=${{ "--ar": ar }} src=${url.current} controls playsInline></video>
       <div class="fila-datos"><span><b>${res.nombre}</b></span><span>${pesoTxt(res.blob.size)}</span><span>${res.ancho}×${res.alto}</span>${res.segundos && html`<span>hecho en ${Math.round(res.segundos)} s</span>`}</div>
-      ${guardado && Plataforma.android && html`<div class="nota">✓ Ya está en <b>Descargas/Papuchon</b> (también lo ves en la galería).</div>`}
-      <div class="fila"><${Boton} tipo=${guardado ? "" : "primario"} grande icono="exportar" onClick=${() => guardar()}>${guardado ? "Descargar otra vez" : "Guardar el video"}<//>
+      ${guardado && Plataforma.android && html`<div class="nota">✓ Ya está en <b>${carpetaLinda(Plataforma.ultimaCarpeta)}</b> (también lo ves en la galería).</div>`}
+      ${guardando && html`<div class="nota">Guardando…</div>`}
+      ${errorGuardar && html`<${CajaError} titulo="No se pudo guardar el video" mensaje=${errorGuardar} alReintentar=${() => guardar()} />`}
+      <div class="fila"><${Boton} tipo=${guardado ? "" : "primario"} grande icono="exportar" desactivado=${guardando} onClick=${() => guardar()}>${guardado ? "Descargar otra vez" : "Guardar el video"}<//>
         ${Plataforma.puede("compartir") && html`<${Boton} grande icono="compartir" onClick=${compartir}>Compartir<//>`}</div>
       <div class="nota">Para TikTok: subilo como está, ya viene en vertical y con los gráficos fuera de la zona que tapan los botones.</div>
       <${Boton} tipo="fantasma" onClick=${() => setEstado("listo")}>Exportar de nuevo<//>`}
-    ${estado === "error" && html`<div class="nota alerta">No se pudo exportar: ${error}</div><div class="nota">Probá con la calidad Liviana, o abrí el editor en Chrome de compu.</div>
-      <${Boton} onClick=${() => setEstado("listo")}>Volver a intentar<//>`}
+    ${estado === "error" && html`<${CajaError} titulo="No se pudo exportar" mensaje=${error} alReintentar=${() => setEstado("listo")} />
+      <div class="nota">Probá con la calidad Liviana o Chica: algunos teléfonos no pueden codificar 1080p.</div>`}
   <//>`;
 }
 

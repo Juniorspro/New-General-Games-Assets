@@ -7,7 +7,7 @@
 const Tienda = (() => {
   let estado = {
     pantalla: "inicio", proyecto: null, seleccion: null, tiempo: 0, reproduciendo: false,
-    zoom: 60, panel: null, exportando: null, marca: { ...EP.MARCA }, avisos: [], guardado: true,
+    zoom: 60, panel: null, exportando: null, marca: { ...EP.MARCA }, avisos: [], guardado: true, iman: leerLS("iman", true),
   };
   const subs = new Set();
   let atras = [], adelante = [];

@@ -21,6 +21,7 @@ const Diseno = (() => {
   };
   const ELEMENTOS = {
     flecha: "Flecha", circulo: "Círculo", sello: "Sello", etiqueta: "Etiqueta", numero: "Número", emoji: "Emoji", rayos: "Explosión", logo: "Logo del canal",
+    imagen: "Superposición",   // foto o cuadro de video encima (se agrega con su propio botón)
   };
   const PALETAS = {
     auto: ["#0b1d3a", "#1f4e8c", "#ff8a00"], realista: ["#0b1d3a", "#1f4e8c", "#ff8a00"], cine: ["#05131a", "#0f5d6e", "#ff9b42"],
@@ -32,7 +33,7 @@ const Diseno = (() => {
   // ── Fondo sin IA: degradé, rayos, luces y grano, con los colores del estilo ──
   function fondoLocal(W, H, estilo, semilla) {
     const [a, b, c] = PALETAS[estilo] || PALETAS.auto, r = azar(semilla || 7);
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    const { c: cv, g } = lienzoCPU(W, H);   // por procesador: sale aunque la pantalla esté apagada
     const gr = g.createLinearGradient(0, H, W, 0); gr.addColorStop(0, a); gr.addColorStop(0.6, b); gr.addColorStop(1, a); g.fillStyle = gr; g.fillRect(0, 0, W, H);
     const fx = W * (0.55 + r() * 0.25), fy = H * (0.35 + r() * 0.2), R = Math.hypot(W, H);
     g.save(); g.translate(fx, fy); g.globalAlpha = 0.16; g.fillStyle = c;
@@ -65,6 +66,8 @@ const Diseno = (() => {
     const f = MP.FORMATOS[c.formato] || MP.FORMATOS.youtube, vert = f.alto / f.ancho > 1.2, cuad = !vert && f.ancho / f.alto < 1.3;
     const dis = disenoPedido === "auto" ? elegirAuto(c.pedido) : disenoPedido, hayP = !!(c.persona && c.persona.img);
     const T = titulo != null ? titulo : (c.textos[0] && c.textos[0].texto) || "";
+    // Las superposiciones (fotos que puso la persona) no son del diseño: se quedan.
+    const encima = (c.elementos || []).filter((e) => e.tipo === "imagen");
     c.diseno = dis; c.textos = []; c.elementos = [];
     // Dónde va el logo para que no se corte con el borde (su ancho depende del formato).
     const medioLogo = (esc) => (0.25 * esc * 1.5 * Math.min(f.ancho, f.alto)) / (2 * f.ancho);
@@ -95,6 +98,7 @@ const Diseno = (() => {
       c.fondo.oscurecer = 0.25; c.fondo.saturacion = 1.1;
     }
     if (c.marca && c.marca.logo && dis !== "noticia") c.elementos.push(elem("logo", vert ? { x: logoDer(0.6), y: 0.07, escala: 0.6 } : { x: logoDer(0.55), y: cuad ? 0.08 : 0.1, escala: 0.55 }));
+    c.elementos.push(...encima);
     return c;
   }
   function nueva(pedido, formato) {
@@ -213,6 +217,27 @@ const Diseno = (() => {
       cw = ch = R * 2;
     } else if (e.tipo === "logo" && rec.logo) {
       const w = s * 1.5, h = (w * rec.logo.height) / rec.logo.width; ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = s * 0.08; ctx.drawImage(rec.logo, -w / 2, -h / 2, w, h); cw = w; ch = h;
+    } else if (e.tipo === "imagen") {
+      // Superposición: una foto encima, con forma, borde y sombra. Si es una persona recortada
+      // (PNG con transparencia), el borde sigue su silueta, como la persona principal.
+      const im = e.img && rec.imgs.get(e.img), w = s * 2;
+      if (!im) { ctx.fillStyle = "rgba(255,255,255,.15)"; ctx.fillRect(-w / 2, -w * 0.3, w, w * 0.6); cw = w; ch = w * 0.6; }
+      else {
+        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, h = (w * ih) / iw, forma = e.forma || "redondo";
+        const r = forma === "circulo" ? 0 : forma === "redondo" ? Math.min(w, h) * 0.07 : 0, b = (e.borde ?? 0.008) * H;
+        const camino = (m) => { ctx.beginPath(); if (forma === "circulo") ctx.ellipse(0, 0, w / 2 + m, h / 2 + m, 0, 0, Math.PI * 2); else if (ctx.roundRect) ctx.roundRect(-w / 2 - m, -h / 2 - m, w + 2 * m, h + 2 * m, r ? r + m : 0); else ctx.rect(-w / 2 - m, -h / 2 - m, w + 2 * m, h + 2 * m); };
+        ctx.globalAlpha = clamp(e.opacidad ?? 1, 0.05, 1);
+        if (e.sombra !== false) { ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = H * 0.03; ctx.shadowOffsetY = H * 0.008; }
+        if (e.recortada) {
+          const sil = silueta(im, e.colorBorde || "#FFFFFF");
+          if (b > 0) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; ctx.drawImage(sil, -w / 2 + Math.cos(a) * b, -h / 2 + Math.sin(a) * b, w, h); }
+          ctx.shadowColor = "transparent"; ctx.drawImage(im, -w / 2, -h / 2, w, h);
+        } else {
+          camino(b > 0 ? b : 0); ctx.fillStyle = b > 0 ? e.colorBorde || "#FFFFFF" : "#000"; ctx.fill();
+          ctx.shadowColor = "transparent"; ctx.save(); camino(0); ctx.clip(); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+        }
+        cw = w + b * 2; ch = h + b * 2;
+      }
     } else if (e.tipo === "franjas") {
       ctx.restore(); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H * 0.11); ctx.fillRect(0, H * 0.89, W, H * 0.11); return;
     }

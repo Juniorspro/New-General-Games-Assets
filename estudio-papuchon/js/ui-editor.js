@@ -72,7 +72,8 @@ function Barra() {
 
 // ── Riel de pestañas (izquierda en la compu, abajo en el celular) ──
 const PESTANAS = [
-  ["medios", "medios", "Medios"], ["plantillas", "capas", "Gráficos"], ["texto", "texto", "Texto"], ["subtitulos", "subs", "Subtít."],
+  ["medios", "medios", "Medios"], ["superposicion", "superponer", "Superpos."], ["texto", "texto", "Texto"], ["stickers", "sticker", "Stickers"],
+  ["efectos", "chispa", "Efectos"], ["plantillas", "capas", "Gráficos"], ["subtitulos", "subs", "Subtít."],
   ["voz", "micro", "Voz"], ["audio", "musica", "Audio"], ["proyecto", "ajustes", "Ajustes"],
 ];
 function Riel() {
@@ -84,24 +85,29 @@ function Riel() {
     ${herramientasClip(p, b).map((h) => html`<button key=${h.et} type="button" class=${insp === h.sec ? "si" : ""} onClick=${h.accion || (() => Tienda.set({ inspector: insp === h.sec ? false : h.sec }))}><${Icono} n=${h.icono} />${h.et}</button>`)}
   </nav>`;
   return html`<nav class="riel" aria-label="Herramientas">${PESTANAS.map(([k, ic, et]) => html`<button key=${k} type="button" class=${panel === k ? "si" : ""} aria-pressed=${panel === k}
-    onClick=${() => Tienda.set({ panel: panel === k ? null : k, ...(esCel() ? { seleccion: null } : {}) })}><${Icono} n=${ic} />${et}</button>`)}</nav>`;
+    onClick=${() => (k === "superposicion" ? Acciones.superposicion() : Tienda.set({ panel: panel === k ? null : k, ...(esCel() ? { seleccion: null } : {}) }))}><${Icono} n=${ic} />${et}</button>`)}</nav>`;
 }
 // Herramientas de cada tipo de clip. `sec` abre esa parte del inspector; `accion` hace algo directo.
 function herramientasClip(p, b) {
   const { pista, clip: c } = b, m = c.medio && Medios.datos(c.medio), r = [{ icono: "tijera", et: "Dividir", accion: Acciones.dividir }];
-  if (c.plantilla) r.push({ icono: "texto", et: "Editar", sec: "editar" }, { icono: "ajustes", et: "Tamaño", sec: "ajustes" });
+  if (c.fx) r.push({ icono: "chispa", et: "Efecto", sec: "efecto" });
+  else if (c.plantilla) r.push({ icono: "texto", et: "Editar", sec: "editar" }, { icono: "ajustes", et: "Tamaño", sec: "ajustes" }, { icono: "anim", et: "Animación", sec: "animacion" });
   else if (pista.tipo === "subtitulos") r.push({ icono: "texto", et: "Editar", sec: "editar" }, { icono: "subs", et: "Estilo", accion: () => Tienda.set({ seleccion: null, panel: "subtitulos" }) });
   else {
-    if (m && (m.tipo === "video" || m.tipo === "imagen") && pista.tipo !== "audio") r.push({ icono: "recortar", et: "Recortar", accion: () => Tienda.set({ recortando: c.id }) });
+    const visual = m && (m.tipo === "video" || m.tipo === "imagen") && pista.tipo !== "audio", sonido = m && m.tipo !== "imagen" && m.tieneAudio !== false;
+    if (visual) r.push({ icono: "recortar", et: "Recortar", accion: () => Tienda.set({ recortando: c.id }) });
     if (m && m.tipo !== "imagen") r.push({ icono: "acortar", et: "Acortar", sec: "acortar" });
     if (m && m.tipo !== "imagen") r.push({ icono: "reloj", et: "Velocidad", sec: "velocidad" });
     if (m && m.tipo === "imagen") r.push({ icono: "reloj", et: "Duración", sec: "velocidad" });
-    if (m && m.tipo !== "imagen" && m.tieneAudio !== false) r.push({ icono: "parlante", et: "Volumen", sec: "volumen" });
-    if (pista.tipo === "video") {
-      if (pista.clips.indexOf(c) > 0) r.push({ icono: "varita", et: "Transición", sec: "transicion" });
-      r.push({ icono: "centro", et: "Encuadre", sec: "encuadre" }, { icono: "sol", et: "Filtro", sec: "filtro" });
-    } else if (pista.tipo === "superpuesta") r.push({ icono: "imagen", et: "Lugar", sec: "lugar" }, { icono: "sol", et: "Filtro", sec: "filtro" });
+    if (sonido) r.push({ icono: "parlante", et: "Volumen", sec: "volumen" });
+    if (pista.tipo === "superpuesta") r.push({ icono: "imagen", et: "Lugar", sec: "lugar" });
+    if (visual) r.push({ icono: "anim", et: "Animación", sec: "animacion" });
+    if (pista.tipo === "video") { if (pista.clips.indexOf(c) > 0) r.push({ icono: "varita", et: "Transición", sec: "transicion" }); r.push({ icono: "centro", et: "Encuadre", sec: "encuadre" }); }
+    if (visual) r.push({ icono: "ajustes", et: "Ajustar", sec: "ajuste" }, { icono: "sol", et: "Filtro", sec: "filtro" }, { icono: "opacidad", et: "Opacidad", sec: "mezcla" });
+    if (pista.tipo === "superpuesta") r.push({ icono: "mascara", et: "Máscara", sec: "mascara" }, { icono: "croma", et: "Croma", sec: "croma" });
+    if (sonido) r.push({ icono: "micro", et: "Voz", sec: "voz" });
     if (m && m.palabras) r.push({ icono: "subs", et: "Subtítulos", accion: () => { Tienda.cambiar((q) => Proyecto.agregarSubtitulos(q, Subtitulos.desdeVoz(c, m)), "subtítulos"); Tienda.aviso("Subtítulos creados", "ok"); } });
+    r.push({ icono: "mas3", et: "Más", sec: "mas" });
   }
   r.push({ icono: "copiar", et: "Duplicar", accion: Acciones.duplicar }, { icono: "basura", et: "Borrar", accion: Acciones.borrar });
   return r;
@@ -126,7 +132,7 @@ function Vista() {
   useEffect(() => () => Motor.conectar(null), []);
   const k = tam.w / W;
   // Lo que se puede agarrar con el dedo en t: gráficos y videos de encima (de arriba hacia abajo).
-  function cajaDe(pista, c) { return pista.tipo === "grafico" ? Plantillas.cajaClip(c, W, H, marca) : c.caja ? { x: c.caja.x, y: c.caja.y, ancho: c.caja.ancho, alto: c.caja.alto } : null; }
+  function cajaDe(pista, c) { if (pista.tipo === "grafico") return Plantillas.cajaClip(c, W, H, marca, t); const cj = Compositor.cajaEn(c, t); return cj ? { x: cj.x, y: cj.y, ancho: cj.ancho, alto: cj.alto } : null; }
   function agarrables() {
     const r = [];
     for (const pista of p.pistas) if (!pista.oculta && (pista.tipo === "grafico" || pista.tipo === "superpuesta")) for (const c of pista.clips) if (t >= c.inicio && t < Proyecto.fin(c)) r.push({ pista, c });
@@ -142,8 +148,9 @@ function Vista() {
     } else { const b = Proyecto.buscarClip(p, sel); if (!b) return; obj = { pista: b.pista, c: b.clip }; }
     e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
     if (obj.c.id !== sel) Acciones.elegir(obj.c.id); else if (esCel()) Tienda.set({ inspector: obj.pista.tipo === "grafico" ? "editar" : "lugar" });
-    const b = cajaDe(obj.pista, obj.c);
-    arr.current = { modo, cid: obj.c.id, tipo: obj.pista.tipo, q0: q, caja: { ...obj.c.caja }, centro: { x: b.x + b.ancho / 2, y: b.y + b.alto / 2 }, base: { ...b } };
+    const b = cajaDe(obj.pista, obj.c), conClaves = !!(obj.c.claves && obj.c.claves.length);
+    const actual = obj.pista.tipo === "grafico" ? Efectos.enClave(obj.c.claves, t - obj.c.inicio, obj.c.caja || {}) : Compositor.cajaEn(obj.c, t) || obj.c.caja;
+    arr.current = { modo, cid: obj.c.id, tipo: obj.pista.tipo, q0: q, caja: { ...actual }, centro: { x: b.x + b.ancho / 2, y: b.y + b.alto / 2 }, base: { ...b }, conClaves, r: t - obj.c.inicio };
   }
   function mover(e) {
     const a = arr.current; if (!a) return;
@@ -159,7 +166,9 @@ function Vista() {
       if (a.tipo === "grafico") cambios = { caja: { escala: clamp((a.caja.escala || 1) * f, 0.25, 4) } };
       else { const an = clamp(a.caja.ancho * f, 80, W * 2), al = an * (a.caja.alto / a.caja.ancho); cambios = { caja: { ancho: Math.round(an), alto: Math.round(al), x: Math.round(a.centro.x - an / 2), y: Math.round(a.centro.y - al / 2) } }; }
     }
-    Tienda.cambiarEnVivo((pp) => Proyecto.cambiarClip(pp, a.cid, cambios));
+    // Con fotogramas clave, lo que se mueve es la clave de este momento (se crea si no hay).
+    if (a.conClaves) { const v = { ...a.caja, ...cambios.caja }; delete v.marco; delete v.etiqueta; delete v.radio; Tienda.cambiarEnVivo((pp) => Proyecto.ponerClave(pp, a.cid, a.r, v)); }
+    else Tienda.cambiarEnVivo((pp) => Proyecto.cambiarClip(pp, a.cid, cambios));
   }
   function subir() { if (arr.current) { arr.current = null; Tienda.soltar("mover"); } }
   // Manijas del elegido (si se ve en este momento).
@@ -200,13 +209,14 @@ function Transporte() {
 }
 
 // ── Línea de tiempo ──
-const ALTOS = { video: 58, superpuesta: 40, grafico: 34, subtitulos: 32, audio: 42 };
-const COLORES_PISTA = { video: "var(--pista-video)", superpuesta: "var(--pista-encima)", grafico: "var(--pista-graf)", subtitulos: "var(--pista-subs)", voz: "var(--pista-voz)", musica: "var(--pista-mus)", efectos: "var(--pista-efe)" };
-const ICONO_PISTA = { video: "medios", superpuesta: "imagen", grafico: "capas", subtitulos: "subs", voz: "micro", musica: "musica", efectos: "voz" };
+const ALTOS = { video: 58, superpuesta: 40, fx: 30, grafico: 34, subtitulos: 32, audio: 42 };
+const COLORES_PISTA = { video: "var(--pista-video)", superpuesta: "var(--pista-encima)", fx: "var(--pista-fx)", grafico: "var(--pista-graf)", subtitulos: "var(--pista-subs)", voz: "var(--pista-voz)", musica: "var(--pista-mus)", efectos: "var(--pista-efe)", extraido: "var(--pista-video)" };
+const ICONO_PISTA = { video: "medios", superpuesta: "superponer", fx: "chispa", grafico: "capas", subtitulos: "subs", voz: "micro", musica: "musica", efectos: "voz", extraido: "musica" };
 function rotuloClip(pista, c) {
+  if (c.fx) return Efectos.FX[c.fx] || "Efecto";
   if (c.plantilla) { const pl = Plantillas.porId(c.plantilla), x = c.params || {}; const txt = x.texto || x.titulo || x.nombre || x.lugar || ""; return (pl ? pl.nombre : c.plantilla) + (txt ? " · " + String(txt).replace(/\*/g, "") : ""); }
   if (pista.tipo === "subtitulos") return c.texto;
-  const d = Medios.datos(c.medio); return d ? d.nombre : "(medio que falta)";
+  const d = Medios.datos(c.medio); return (c.reversa ? "↺ " : "") + (d ? d.nombre : "(medio que falta)");
 }
 function Onda({ medio, c, ancho, alto }) {
   if (!medio || !medio.picos || ancho < 4) return null;
@@ -231,9 +241,10 @@ function LineaDeTiempo() {
   const p = useTienda((e) => e.proyecto), sel = useTienda((e) => e.seleccion), zoom = useTienda((e) => e.zoom), rep = useTienda((e) => e.reproduciendo);
   useMedios();
   const t = useTiempo(), caja = useRef(null), [vw, setVw] = useState(800), [arr, setArr] = useState(null), arrRef = useRef(null);
-  const programado = useRef(0), chico = useAncho() < 900, f = chico ? 0.85 : 1, D = Proyecto.duracion(p), mitad = vw / 2;
+  const programado = useRef(0), chico = useAncho() < 900, f = chico ? 0.85 : 1, D = Proyecto.duracion(p), mitad = vw / 2, iman = useTienda((e) => e.iman !== false);
   const pistas = p.pistas.filter((k) => k.tipo === "video" || k.clips.length);   // sin carriles vacíos
-  const altos = pistas.map((k) => Math.round(ALTOS[k.tipo] * f));
+  // En el celular, ningún carril más finito que un dedo (los de encima, gráficos y subtítulos eran de 27 a 34 px).
+  const altos = pistas.map((k) => Math.round(Math.max(ALTOS[k.tipo] * f, chico && k.tipo !== "video" ? 40 : 0)));
   const finVideo = Proyecto.pista(p, "video").clips.reduce((a, c) => Math.max(a, Proyecto.fin(c)), 0);
   const setZoom = (z) => Tienda.set({ zoom: clamp(z, 8, 400) });
   useLayoutEffect(() => {
@@ -276,11 +287,41 @@ function LineaDeTiempo() {
     return () => { el.removeEventListener("wheel", rueda); el.removeEventListener("touchstart", ini); el.removeEventListener("touchmove", mov); el.removeEventListener("touchend", fin); el.removeEventListener("mousedown", abajo); };
   }, []);
   function imanes(cid) { const r = [0, Motor.tiempo()]; for (const k of p.pistas) for (const c of k.clips) if (c.id !== cid) r.push(c.inicio, Proyecto.fin(c)); return r; }
-  const pegar = (v, lista) => { let mejor = v, d = 10 / zoom; for (const x of lista) if (Math.abs(x - v) < d) { d = Math.abs(x - v); mejor = x; } return mejor; };
+  const pegar = (v, lista) => { if (!iman) return v; let mejor = v, d = 12 / zoom; for (const x of lista) if (Math.abs(x - v) < d) { d = Math.abs(x - v); mejor = x; } return mejor; };
+  // Lo que resultaría de soltar ahora (para el globo y la vista del borde).
+  function resultado(a) {
+    const c = a.c, dt = a.dx / zoom, im = imanes(c.id), v = c.velocidad || 1;
+    if (a.modo === "fin") { let tf = pegar(Proyecto.fin(c) + dt, im); if (c.duracion == null) tf = Math.min(tf, c.inicio + ((c.largo || 1e9) - c.desde) / v); tf = Math.max(tf, c.inicio + 0.1); return { t: tf, dur: tf - c.inicio, pegado: tf !== Proyecto.fin(c) + dt }; }
+    if (a.modo === "inicio") { let ti = pegar(c.inicio + dt, im); ti = clamp(ti, c.duracion == null ? Math.max(0, c.inicio - c.desde / v) : 0, Proyecto.fin(c) - 0.1); return { t: ti, dur: Proyecto.fin(c) - ti, pegado: ti !== c.inicio + dt }; }
+    return { t: Math.max(0, c.inicio + dt), dur: Proyecto.dur(c) };
+  }
+  // Arrastrando cerca de un borde, la línea de tiempo se corre sola (antes había que soltar,
+  // desplazar y volver a agarrar para estirar un clip más allá de lo que se veía).
+  function autoDesplazar(a) {
+    if (a.raf) return;
+    const paso = () => {
+      a.raf = 0; const el = caja.current; if (arrRef.current !== a || !a.activo || !el) return;
+      const r = el.getBoundingClientRect(), borde = 56;
+      const v = a.cx < r.left + borde ? -Math.ceil((r.left + borde - a.cx) / 3) : a.cx > r.right - borde ? Math.ceil((a.cx - (r.right - borde)) / 3) : 0;
+      if (!v) return;
+      const antes = el.scrollLeft; el.scrollLeft = Math.max(0, antes + v);
+      if (el.scrollLeft !== antes) { a.dx = a.cx - a.x0 + (el.scrollLeft - a.scroll0); a.movido = true; mostrar(a); a.raf = requestAnimationFrame(paso); }
+    };
+    a.raf = requestAnimationFrame(paso);
+  }
+  let ultimoPegado = false;
+  function mostrar(a) {
+    setArr({ ...a });
+    if (a.modo === "mover") return;
+    const r = resultado(a);
+    if (r.pegado !== ultimoPegado) { ultimoPegado = r.pegado; if (r.pegado && navigator.vibrate) navigator.vibrate(8); }
+    // La vista muestra el cuadro del borde que se está moviendo (sin mover la raya).
+    Motor.verEn(a.modo === "fin" ? r.t - 0.04 : r.t);
+  }
   function bajarClip(e, pista, c, modo) {
     e.stopPropagation(); if (pista.bloqueada) return;
     const tactil = e.pointerType === "touch", el = e.currentTarget, id0 = e.pointerId;
-    const a = { cid: c.id, pista, c, modo, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, movido: false, activo: !tactil || modo !== "mover", tactil };
+    const a = { cid: c.id, pista, c, modo, x0: e.clientX, y0: e.clientY, cx: e.clientX, dx: 0, dy: 0, movido: false, activo: !tactil || modo !== "mover", tactil, scroll0: caja.current ? caja.current.scrollLeft : 0 };
     arrRef.current = a;
     if (a.activo) { el.setPointerCapture(id0); if (Motor.reproduciendo) Motor.parar(); if (modo !== "mover") Acciones.elegir(c.id); }
     else a.timer = setTimeout(() => {   // mantener apretado para mover
@@ -294,12 +335,13 @@ function LineaDeTiempo() {
     const a = arrRef.current; if (!a) return;
     const dx = e.clientX - a.x0, dy = e.clientY - a.y0;
     if (!a.activo) { if (Math.abs(dx) + Math.abs(dy) > 8) { a.cancelado = true; clearTimeout(a.timer); arrRef.current = null; } return; }
-    a.dx = dx; a.dy = dy; if (!a.movido && Math.abs(dx) + Math.abs(dy) < 4) return;
-    a.movido = true; setArr({ ...a });
+    const sc = caja.current ? caja.current.scrollLeft - a.scroll0 : 0;
+    a.cx = e.clientX; a.dx = dx + sc; a.dy = dy; if (!a.movido && Math.abs(dx) + Math.abs(dy) < 4) return;
+    a.movido = true; mostrar(a); autoDesplazar(a);
   }
-  function cancelar() { const a = arrRef.current; if (a) clearTimeout(a.timer); arrRef.current = null; setArr(null); }
+  function cancelar() { const a = arrRef.current; if (a) { clearTimeout(a.timer); cancelAnimationFrame(a.raf); } arrRef.current = null; setArr(null); Motor.soltarVista(); }
   function subirClip() {
-    const a = arrRef.current; if (!a) return; clearTimeout(a.timer); arrRef.current = null; setArr(null);
+    const a = arrRef.current; if (!a) return; clearTimeout(a.timer); cancelAnimationFrame(a.raf); arrRef.current = null; setArr(null); Motor.soltarVista();
     if (!a.movido) { if (!a.cancelado) Acciones.elegir(a.c.id); return; }   // un toque: elegir
     const c = a.c, dt = a.dx / zoom, im = imanes(c.id);
     if (a.modo === "mover") {
@@ -316,8 +358,8 @@ function LineaDeTiempo() {
         const pistaId = destino && destino.tipo === a.pista.tipo && (destino.sub || null) === (a.pista.sub || null) ? destino.id : undefined;
         Tienda.cambiar((q) => Proyecto.mover(q, c.id, { inicio: Math.max(0, ini), pistaId }), "mover");
       }
-    } else if (a.modo === "fin") { const tf = pegar(Proyecto.fin(c) + dt, im); Tienda.cambiar((q) => Proyecto.recortar(q, c.id, "fin", tf), "recortar"); }
-    else { const ti = pegar(c.inicio + dt, im); Tienda.cambiar((q) => Proyecto.recortar(q, c.id, "inicio", ti), "recortar"); }
+    } else if (a.modo === "fin") { const tf = resultado(a).t; Tienda.cambiar((q) => Proyecto.recortar(q, c.id, "fin", tf), "estirar"); }
+    else { const ti = resultado(a).t; Tienda.cambiar((q) => Proyecto.recortar(q, c.id, "inicio", ti), "estirar"); }
   }
   const agregarAlFinal = async () => { const r = await importarArchivos(await elegirArchivos("video/*,image/*")); for (const m of r) Acciones.agregarMedio(m, "video", Proyecto.pista(Tienda.get().proyecto, "video").clips.reduce((a, c) => Math.max(a, Proyecto.fin(c)), 0)); };
   const paso = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * zoom >= 70) || 120, marcas = [];
@@ -330,6 +372,8 @@ function LineaDeTiempo() {
       <span class="sep"></span>
       <${Boton} chico icono="lupaMenos" titulo="Alejar" onClick=${() => setZoom(zoom / 1.4)} />
       <${Boton} chico icono="lupaMas" titulo="Acercar" onClick=${() => setZoom(zoom * 1.4)} />
+      <span class="sep"></span>
+      <${Boton} chico icono="iman" tipo=${iman ? "activo" : "fantasma"} titulo="Imán: los bordes se pegan a la raya y a los otros clips" onClick=${() => { guardarLS("iman", !iman); Tienda.set({ iman: !iman }); }}>Imán<//>
     </div>
     <div class="pistas-marco">
       <div class="pistas" ref=${caja} onScroll=${alDesplazar}>
@@ -339,16 +383,28 @@ function LineaDeTiempo() {
               onClick=${(e) => { if (e.target === e.currentTarget) Acciones.elegir(null); }}>
             ${k.clips.map((c, ci) => {
               const a = arr && arr.cid === c.id ? arr : null; let x = mitad + c.inicio * zoom, w = Proyecto.dur(c) * zoom, tr = "";
-              if (a && a.movido) { if (a.modo === "mover") tr = `translate(${a.dx}px, ${a.dy}px)`; else if (a.modo === "fin") w = Math.max(8, w + a.dx); else { x += a.dx; w = Math.max(8, w - a.dx); } }
+              if (a && a.movido) { if (a.modo === "mover") tr = `translate(${a.dx}px, ${a.dy}px)`; else { const r = resultado(a); if (a.modo === "fin") w = Math.max(6, r.dur * zoom); else { x = mitad + r.t * zoom; w = Math.max(6, r.dur * zoom); } } }
               const medio = c.medio ? Medios.datos(c.medio) : null, col = COLORES_PISTA[k.sub || k.tipo] || "var(--panel3)";
               return html`<div key=${c.id} class=${"clip" + (c.id === sel ? " sel" : "") + (a && a.activo ? " arrastrando" : "")} style=${{ left: x + "px", width: Math.max(6, w) + "px", background: col, transform: tr }}
                   onPointerDown=${(e) => bajarClip(e, k, c, "mover")} onPointerMove=${moverClip} onPointerUp=${subirClip} onPointerCancel=${cancelar} title=${rotuloClip(k, c)}>
                 ${(k.tipo === "video" || k.tipo === "superpuesta") && html`<${Tira} medio=${medio} c=${c} ancho=${w} alto=${altos[i] - 6} zoom=${zoom} />`}
                 ${k.tipo === "audio" && html`<${Onda} medio=${medio} c=${c} ancho=${w} alto=${altos[i] - 6} />`}
                 <span class="rot"><${Icono} n=${ICONO_PISTA[k.sub || k.tipo] || "capas"} t=${12} /> ${rotuloClip(k, c)}</span>
+                ${c.claves && c.claves.map((kc) => html`<i key=${"k" + kc.t} class="clave-dia" style=${{ left: kc.t * zoom - 5 + "px" }}></i>`)}
                 ${k.tipo === "video" && ci > 0 && c.transicion && c.transicion.tipo !== "ninguna" && html`<i class="trans" title=${"Transición: " + Compositor.TRANSICIONES[c.transicion.tipo]}></i>`}
-                ${c.id === sel && w > 30 && html`<div class="borde ini" onPointerDown=${(e) => bajarClip(e, k, c, "inicio")} onPointerMove=${moverClip} onPointerUp=${subirClip} onPointerCancel=${cancelar}></div>
-                  <div class="borde fin" onPointerDown=${(e) => bajarClip(e, k, c, "fin")} onPointerMove=${moverClip} onPointerUp=${subirClip} onPointerCancel=${cancelar}></div>`}
+              </div>`;
+            })}
+            ${k.clips.filter((c) => c.id === sel).map((c) => {
+              // Manijas del elegido: afuera del clip, del alto del carril y anchas como un dedo, así
+              // se agarran aunque el clip sea cortito (antes estaban adentro y desaparecían).
+              const a = arr && arr.cid === c.id && arr.movido ? arr : null; let x = mitad + c.inicio * zoom, w = Proyecto.dur(c) * zoom;
+              const r = a && a.modo !== "mover" ? resultado(a) : null;
+              if (r) { if (a.modo === "fin") w = r.dur * zoom; else { x = mitad + r.t * zoom; w = r.dur * zoom; } }
+              if (a && a.modo === "mover") return null;
+              return html`<div key="asas" class=${"asas" + (r ? " estirando" : "")} style=${{ left: x - 26 + "px", width: Math.max(6, w) + 52 + "px" }}>
+                <div class="asa ini" role="slider" aria-label="Estirar el principio" onPointerDown=${(e) => bajarClip(e, k, c, "inicio")} onPointerMove=${moverClip} onPointerUp=${subirClip} onPointerCancel=${cancelar}><i></i></div>
+                <div class="asa fin" role="slider" aria-label="Estirar el final" onPointerDown=${(e) => bajarClip(e, k, c, "fin")} onPointerMove=${moverClip} onPointerUp=${subirClip} onPointerCancel=${cancelar}><i></i></div>
+                ${r && html`<div class=${"globo" + (r.pegado ? " pegado" : "")}>${durTxt(r.dur)}${r.pegado ? " ⦿" : ""}</div>`}
               </div>`;
             })}
             ${k.tipo === "video" && html`<button type="button" class="mas-final" style=${{ left: mitad + finVideo * zoom + 10 + "px" }} title="Agregar video o foto al final" onClick=${agregarAlFinal}><${Icono} n="mas" /></button>`}

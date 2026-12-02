@@ -119,6 +119,18 @@ const Medios = (() => {
     const bm = await createImageBitmap(b); imagenes.set(mid, bm); return bm;
   }
   const imagenYa = (mid) => imagenes.get(mid) || (imagen(mid), null);
+  // El audio dado vuelta (para los clips invertidos), una vez por archivo.
+  const reversos = new Map();
+  function audioBufferReverso(mid) {
+    if (reversos.has(mid)) return reversos.get(mid);
+    const pr = audioBuffer(mid).then((ab) => {
+      if (!ab) return null;
+      const r = new AudioBuffer({ length: ab.length, numberOfChannels: ab.numberOfChannels, sampleRate: ab.sampleRate });
+      for (let c = 0; c < ab.numberOfChannels; c++) r.copyToChannel(ab.getChannelData(c).slice().reverse(), c);
+      return r;
+    });
+    reversos.set(mid, pr); return pr;
+  }
   let ctxDecodificar = null;
   async function audioBuffer(mid, blob) {
     if (buffers.has(mid)) return buffers.get(mid);
@@ -132,7 +144,7 @@ const Medios = (() => {
     buffers.set(mid, pr); return pr;
   }
   return {
-    importar, importarFijo, importarB64, preparar, cargarDe, video, imagen, imagenYa, audioBuffer,
+    importar, importarFijo, importarB64, preparar, cargarDe, video, imagen, imagenYa, audioBuffer, audioBufferReverso,
     datos: (mid) => datos.get(mid), url: (mid) => urls.get(mid) || null, tipoDe,
     todos: () => [...datos.values()], listos: () => Promise.all([...enCurso].map(() => esperar(100))),
     alCambiar: (f) => (oyentes.add(f), () => oyentes.delete(f)),

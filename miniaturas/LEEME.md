@@ -64,6 +64,19 @@ apagues la pantalla (aviso de progreso en la barra), y las miniaturas que
 salen **se descargan solas** en Descargas/Papuchon (se puede apagar en
 Motores).
 
+**Desde la 1.2.0**:
+
+- **Superposición** (Agregar → Superposición): una foto o un cuadro de video
+  encima de la miniatura: se recorta, se le puede quitar el fondo, se mueve
+  con el dedo y tiene tamaño, forma (recta, redondeada o círculo), borde y
+  sombra. Se queda aunque se cambie el diseño.
+- **Pantalla apagada**: mientras crea, "Apagar la pantalla" la deja negra y
+  sin brillo con la app al frente (un toque la prende). El lienzo se dibuja
+  por procesador, que no se frena con la pantalla apagada.
+- **Guardar**: Descargas/Papuchon, si no Imágenes/Papuchon, si no la carpeta
+  de la app; dice dónde quedó. Si falla, "Por qué no salió" muestra el
+  motivo, y Motores → *Si algo falla* lo copia o lo manda.
+
 ## Por dentro
 
 Scripts clásicos en `js/` (React 18 + htm, sin compilar): `base.js` (formatos,

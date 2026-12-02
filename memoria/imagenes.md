@@ -111,3 +111,11 @@ App en `miniaturas/`. Lo medido ese día, desde el navegador (todos con CORS):
   dispositivo vencieron sin aprobar (duran 600 s). El APK 1.1.0 sale sin llave:
   se conecta desde Motores. Para meterla adentro hace falta que el usuario
   apruebe en el momento.
+- **Miniaturas 1.2.0 (2/12, "No descarga, dice error… agregá superposición")**:
+  el "error" al guardar seguramente era `toBlob` devolviendo `null` (ver
+  [video](video.md) § Estudio, 1.2.0: `aBlob`, `lienzoCPU`, guardar con
+  relevo, `Registro`); **sin comprobar** en el teléfono, no mandó captura.
+  Superposición = elemento `imagen` en `c.elementos` (foto o cuadro de video,
+  recortada, con o sin fondo, forma, borde, sombra); `Diseno.aplicar` la
+  conserva al cambiar de diseño (antes se borraban los elementos). Las
+  imágenes se guardan aparte y se borran con la creación.

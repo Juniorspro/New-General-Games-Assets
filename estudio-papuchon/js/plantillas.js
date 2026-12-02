@@ -419,7 +419,8 @@ const Plantillas = (() => {
     },
   });
   // ════ TEXTO ════
-  const ESTILOS_TEXTO = { caja: "Caja", contorno: "Contorno", sombra: "Sombra", neon: "Neón", amarillo: "Fondo amarillo" };
+  const ESTILOS_TEXTO = { caja: "Caja", contorno: "Contorno", sombra: "Sombra", neon: "Neón", amarillo: "Fondo amarillo", rojo: "Fondo rojo", degradado: "Degradado", brillo: "Brillo" };
+  const ANIM_TEXTO = { pop: "Pop", subir: "Subir", maquina: "Máquina de escribir", palabras: "Palabra por palabra", deslizar: "Deslizar", zoom: "Zoom", rebote: "Rebote", onda: "Onda", latido: "Latido", nada: "Ninguna" };
   def({
     id: "texto", nombre: "Texto libre", grupo: "texto", descripcion: "Cualquier texto, con estilos", duracion: 4,
     params: [
@@ -428,23 +429,190 @@ const Plantillas = (() => {
       { clave: "fuente", tipo: "opcion", etiqueta: "Letra", defecto: "titular", opciones: [{ v: "titular", etiqueta: "Titular" }, { v: "texto", etiqueta: "Normal" }] },
       { clave: "color", tipo: "color", etiqueta: "Color", defecto: "#FFFFFF" },
       { clave: "tamano", tipo: "numero", etiqueta: "Tamaño", defecto: 80, min: 30, max: 180, paso: 2 },
-      { clave: "animacion", tipo: "opcion", etiqueta: "Entrada", defecto: "pop", opciones: [{ v: "pop", etiqueta: "Pop" }, { v: "subir", etiqueta: "Subir" }, { v: "maquina", etiqueta: "Máquina de escribir" }, { v: "nada", etiqueta: "Ninguna" }] },
+      { clave: "animacion", tipo: "opcion", etiqueta: "Animación", defecto: "pop", opciones: Object.entries(ANIM_TEXTO).map(([v, etiqueta]) => ({ v, etiqueta })) },
     ],
     caja(W, H) { return { x: W * 0.08, y: H * 0.42, ancho: W * 0.84, alto: 300 }; },
     dibujar(ctx, e) {
       const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), fam = p.fuente === "texto" ? TXT : TIT, peso = p.fuente === "texto" ? 800 : 400;
-      let txt = String(p.texto || ""); if (p.animacion === "maquina") txt = txt.slice(0, Math.floor(clamp(t / Math.max(0.6, dur * 0.4), 0, 1) * txt.length));
-      const { px, rs } = bloque(ctx, txt, peso, fam, p.tamano || 80, b.ancho, 6, 24), k = (p.animacion === "nada" ? 1 : ent(t, 0.35)) * sal(t, dur), col = color(p.color, marca);
-      ctx.save(); ctx.globalAlpha = k; const cx = b.x + b.ancho / 2; ctx.translate(cx, b.y + (p.animacion === "subir" ? (1 - k) * 60 : 0));
-      if (p.animacion === "pop") { const s = 0.5 + 0.5 * rebote(Math.min(1, t / 0.4)); ctx.scale(s, s); }
+      const an = p.animacion, todo = String(p.texto || "");
+      let txt = todo;
+      if (an === "maquina") txt = todo.slice(0, Math.floor(clamp(t / Math.max(0.6, dur * 0.4), 0, 1) * todo.length));
+      // Palabra por palabra: se arma el bloque con el texto entero (no salta) y se muestran las primeras n.
+      const pals = todo.split(/(\s+)/), nPal = todo.split(/\s+/).filter(Boolean).length, porPal = Math.min(0.35, (dur * 0.5) / Math.max(1, nPal));
+      const verPal = an === "palabras" ? Math.min(nPal, Math.floor(t / porPal) + 1) : Infinity;
+      const { px, rs } = bloque(ctx, an === "palabras" ? todo : txt, peso, fam, p.tamano || 80, b.ancho, 6, 24);
+      const x0 = ent(t, 0.35), k = (an === "nada" || an === "palabras" || an === "onda" || an === "latido" ? 1 : x0) * sal(t, dur), col = color(p.color, marca);
+      ctx.save(); ctx.globalAlpha = k; const cx = b.x + b.ancho / 2;
+      ctx.translate(cx + (an === "deslizar" ? -(1 - x0) * W * 0.35 : 0), b.y + (an === "subir" ? (1 - k) * 60 : an === "rebote" ? -(1 - rebote(clamp(t / 0.55, 0, 1))) * H * 0.25 : 0));
+      if (an === "pop") { const s = 0.5 + 0.5 * rebote(Math.min(1, t / 0.4)); ctx.scale(s, s); }
+      else if (an === "zoom") { const s = 1.7 - 0.7 * x0; ctx.scale(s, s); }
+      else if (an === "latido") { const s = 1 + 0.06 * Math.abs(Math.sin(t * Math.PI * 2)); ctx.scale(s, s); }
       ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.font = f(peso, px, fam);
+      let vistas = 0;
+      const pintar = (r, x, y, w) => {
+        if (p.estilo === "caja" || p.estilo === "amarillo" || p.estilo === "rojo") { ctx.fillStyle = p.estilo === "amarillo" ? marca.amarillo : p.estilo === "rojo" ? marca.rojo : "rgba(0,0,0,0.78)"; caja(ctx, x - w / 2 - 18, y - px * 0.08, w + 36, px * 1.14, 10); ctx.fill(); ctx.fillStyle = p.estilo === "amarillo" ? "#111" : p.estilo === "rojo" ? "#fff" : col; ctx.fillText(r, x, y); }
+        else if (p.estilo === "contorno") textoContorno(ctx, r, x, y, col, "#000", px * 0.16);
+        else if (p.estilo === "neon") { ctx.shadowColor = col; ctx.shadowBlur = px * 0.4; ctx.fillStyle = "#fff"; ctx.fillText(r, x, y); ctx.fillText(r, x, y); ctx.shadowBlur = 0; }
+        else if (p.estilo === "degradado") { const g = ctx.createLinearGradient(0, y, 0, y + px); g.addColorStop(0, marca.amarillo); g.addColorStop(1, marca.naranja || "#FF7A00"); ctx.lineJoin = "round"; ctx.lineWidth = px * 0.14; ctx.strokeStyle = "#000"; ctx.strokeText(r, x, y); ctx.fillStyle = g; ctx.fillText(r, x, y); }
+        else if (p.estilo === "brillo") { ctx.lineJoin = "round"; ctx.lineWidth = px * 0.1; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = px * 0.5; ctx.strokeText(r, x, y); ctx.shadowBlur = 0; ctx.fillStyle = "#fff"; ctx.fillText(r, x, y); }
+        else { ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = px * 0.18; ctx.shadowOffsetY = px * 0.05; ctx.fillStyle = col; ctx.fillText(r, x, y); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+      };
       rs.forEach((r, i) => {
-        const y = i * px * 1.18, w = ctx.measureText(r).width;
-        if (p.estilo === "caja" || p.estilo === "amarillo") { ctx.fillStyle = p.estilo === "amarillo" ? marca.amarillo : "rgba(0,0,0,0.78)"; caja(ctx, -w / 2 - 18, y - px * 0.08, w + 36, px * 1.14, 10); ctx.fill(); ctx.fillStyle = p.estilo === "amarillo" ? "#111" : col; ctx.fillText(r, 0, y); }
-        else if (p.estilo === "contorno") textoContorno(ctx, r, 0, y, col, "#000", px * 0.16);
-        else if (p.estilo === "neon") { ctx.shadowColor = col; ctx.shadowBlur = px * 0.4; ctx.fillStyle = "#fff"; ctx.fillText(r, 0, y); ctx.fillText(r, 0, y); ctx.shadowBlur = 0; }
-        else { ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = px * 0.18; ctx.shadowOffsetY = px * 0.05; ctx.fillStyle = col; ctx.fillText(r, 0, y); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+        const y = i * px * 1.18;
+        if (an !== "palabras" && an !== "onda") { pintar(r, 0, y, ctx.measureText(r).width); return; }
+        // Por palabra (para mostrarlas de a una o para la onda): cada una en su lugar del renglón.
+        const ps = r.split(" "), esp = ctx.measureText(" ").width, anchos = ps.map((x) => ctx.measureText(x).width), tot = anchos.reduce((a2, b2) => a2 + b2, 0) + esp * (ps.length - 1);
+        let x = -tot / 2;
+        ps.forEach((w, j) => {
+          vistas++; if (vistas > verPal) return;
+          const dy = an === "onda" ? Math.sin(t * 6 - vistas * 0.8) * px * 0.12 : 0, ap = an === "palabras" ? clamp((t - (vistas - 1) * porPal) / 0.18, 0, 1) : 1;
+          ctx.save(); ctx.globalAlpha *= ap; pintar(w, x + anchos[j] / 2, y + dy + (1 - ap) * px * 0.3, anchos[j]); ctx.restore();
+          x += anchos[j] + esp;
+        });
       });
+      ctx.restore();
+    },
+  });
+
+  // ════ STICKERS ════
+  const EMOJIS = ["😱", "😂", "🔥", "😍", "👀", "💥", "👍", "❤️", "😡", "🤯", "🎉", "✅", "❌", "⚠️", "💰", "🚨"];
+  const fuenteEmoji = (px) => `${Math.round(px)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  // Movimiento de entrada y en bucle de un sticker: escala, giro y corrimiento vertical (en fracción del tamaño).
+  function movSticker(m, t) {
+    if (m === "latido") return { s: (0.6 + 0.4 * rebote(clamp(t / 0.4, 0, 1))) * (1 + 0.08 * Math.abs(Math.sin(t * Math.PI * 2))), r: 0, dy: 0 };
+    if (m === "girar") return { s: facil(clamp(t / 0.4, 0, 1)), r: t * 2, dy: 0 };
+    if (m === "flotar") return { s: facil(clamp(t / 0.3, 0, 1)), r: Math.sin(t * 1.7) * 0.08, dy: Math.sin(t * 2.2) * 0.08 };
+    if (m === "temblar") return { s: facil(clamp(t / 0.25, 0, 1)), r: Math.sin(t * 40) * 0.06, dy: 0 };
+    return { s: rebote(clamp(t / 0.45, 0, 1)), r: 0, dy: t > 0.45 ? -Math.abs(Math.sin((t - 0.45) * 3.2)) * 0.12 : 0 };   // rebote
+  }
+  const MOVS = [{ v: "rebote", etiqueta: "Rebote" }, { v: "latido", etiqueta: "Latido" }, { v: "flotar", etiqueta: "Flotar" }, { v: "girar", etiqueta: "Girar" }, { v: "temblar", etiqueta: "Temblar" }];
+  function centrado(ctx, b, t, dur, mov) { const m = movSticker(mov, t), s = b.ancho; ctx.translate(b.x + s / 2, b.y + b.alto / 2 + m.dy * s); ctx.rotate(m.r); ctx.scale(m.s, m.s); ctx.globalAlpha *= sal(t, dur, 0.25); }
+  def({
+    id: "sticker-emoji", nombre: "Emoji", grupo: "stickers", descripcion: "Un emoji grande que se mueve", duracion: 3,
+    params: [{ clave: "emoji", tipo: "opcion", etiqueta: "Emoji", defecto: "😱", opciones: EMOJIS.map((e) => ({ v: e, etiqueta: e })) }, { clave: "mov", tipo: "opcion", etiqueta: "Movimiento", defecto: "rebote", opciones: MOVS }],
+    caja(W, H) { const s = Math.min(W, H) * 0.3; return { x: W / 2 - s / 2, y: H * 0.36 - s / 2, ancho: s, alto: s }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H } = e, b = this.caja(W, H), s = b.ancho;
+      ctx.save(); centrado(ctx, b, t, dur, p.mov); ctx.font = fuenteEmoji(s * 0.85); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = s * 0.08; ctx.fillText(p.emoji, 0, s * 0.04); ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-suscribite", nombre: "Botón suscribite", grupo: "stickers", descripcion: "Un botón que se aprieta solo, con la campanita", duracion: 3.5,
+    params: [{ clave: "texto", tipo: "texto", etiqueta: "Texto", defecto: "SUSCRIBITE", mayus: true }, { clave: "listo", tipo: "texto", etiqueta: "Después", defecto: "SUSCRIPTO", mayus: true }],
+    caja(W, H) { const w = Math.min(W * 0.62, 620), h = w * 0.24; return { x: W / 2 - w / 2, y: H * 0.7 - h / 2, ancho: w, alto: h }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), apretado = t > 1.1, clic = clamp(1 - Math.abs(t - 1.05) / 0.12, 0, 1);
+      ctx.save(); ctx.globalAlpha = ent(t, 0.3) * sal(t, dur); const cx = b.x + b.ancho / 2, cy = b.y + b.alto / 2, s = (0.85 + 0.15 * rebote(clamp(t / 0.4, 0, 1))) * (1 - 0.06 * clic);
+      ctx.translate(cx, cy); ctx.scale(s, s);
+      ctx.fillStyle = apretado ? "#3a3a40" : marca.rojo; caja(ctx, -b.ancho / 2, -b.alto / 2, b.ancho, b.alto, b.alto * 0.5); ctx.fill();
+      const tx = apretado ? limpio(p.listo) : limpio(p.texto), px = b.alto * 0.42; ctx.font = f(400, px, TIT); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const tw = ctx.measureText(tx).width; ctx.fillText(tx, px * 0.5, px * 0.04);
+      // Campanita
+      ctx.save(); ctx.translate(-tw / 2 - px * 0.4, 0); ctx.rotate(apretado ? Math.sin(t * 22) * 0.35 * clamp(2 - t, 0, 1) : 0); ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.moveTo(-px * 0.42, px * 0.3); ctx.quadraticCurveTo(-px * 0.36, -px * 0.45, 0, -px * 0.5); ctx.quadraticCurveTo(px * 0.36, -px * 0.45, px * 0.42, px * 0.3); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, px * 0.38, px * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      // La mano que aprieta
+      if (t > 0.5 && t < 1.8) { const u = clamp((t - 0.5) / 0.5, 0, 1); ctx.font = fuenteEmoji(b.alto * 0.8); ctx.fillText("👆", b.ancho * 0.25 + (1 - u) * b.ancho * 0.3, b.alto * 0.55 + (1 - u) * b.alto * 0.6 + clic * 6); }
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-like", nombre: "Me gusta", grupo: "stickers", descripcion: "Pulgar arriba con corazones que saltan", duracion: 3,
+    params: [{ clave: "texto", tipo: "texto", etiqueta: "Texto", defecto: "¡DALE LIKE!", mayus: true }],
+    caja(W, H) { const s = Math.min(W, H) * 0.34; return { x: W / 2 - s / 2, y: H * 0.42 - s / 2, ancho: s, alto: s * 1.25 }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), s = b.ancho;
+      ctx.save(); centrado(ctx, { ...b, alto: s }, t, dur, "rebote");
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, s * 0.46, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = s * 0.05; ctx.strokeStyle = marca.rojo; ctx.stroke();
+      ctx.font = fuenteEmoji(s * 0.5); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("👍", 0, s * 0.03);
+      for (let i = 0; i < 6; i++) { const u = (t * 0.9 + i / 6) % 1, a = (i / 6) * Math.PI * 2; ctx.globalAlpha = (1 - u) * 0.9; ctx.font = fuenteEmoji(s * 0.16); ctx.fillText("❤️", Math.cos(a) * s * (0.5 + u * 0.4), Math.sin(a) * s * (0.5 + u * 0.4) - u * s * 0.2); }
+      ctx.globalAlpha = 1; const px = s * 0.17; ctx.font = f(400, px, TIT); textoContorno(ctx, limpio(p.texto), 0, s * 0.68, marca.amarillo, "#000", px * 0.18);
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-bocadillo", nombre: "Globo de diálogo", grupo: "stickers", descripcion: "Un globo de historieta con lo que piensa o dice", duracion: 3.5,
+    params: [{ clave: "texto", tipo: "textoLargo", etiqueta: "Texto", defecto: "¿EN SERIO?", mayus: true }, { clave: "color", tipo: "color", etiqueta: "Color", defecto: "#FFFFFF" }],
+    caja(W, H) { const w = Math.min(W * 0.6, 640), h = w * 0.5; return { x: W * 0.5 - w / 2, y: H * 0.28, ancho: w, alto: h }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H } = e, b = this.caja(W, H), fondo = color(p.color, e.marca), osc = oscuro(fondo);
+      ctx.save(); ctx.globalAlpha = sal(t, dur); const s = rebote(clamp(t / 0.4, 0, 1)); ctx.translate(b.x + b.ancho * 0.3, b.y + b.alto); ctx.scale(s, s); ctx.translate(-(b.x + b.ancho * 0.3), -(b.y + b.alto));
+      ctx.fillStyle = fondo; ctx.strokeStyle = "#000"; ctx.lineWidth = 8; ctx.lineJoin = "round";
+      caja(ctx, b.x, b.y, b.ancho, b.alto * 0.8, b.alto * 0.2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(b.x + b.ancho * 0.22, b.y + b.alto * 0.78); ctx.lineTo(b.x + b.ancho * 0.16, b.y + b.alto); ctx.lineTo(b.x + b.ancho * 0.38, b.y + b.alto * 0.78); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fondo; ctx.fillRect(b.x + b.ancho * 0.2, b.y + b.alto * 0.74, b.ancho * 0.2, 10);
+      const { px, rs } = bloque(ctx, limpio(p.texto), 400, TIT, b.alto * 0.24, b.ancho * 0.84, 3, 22); ctx.font = f(400, px, TIT); ctx.fillStyle = osc ? "#fff" : "#111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      rs.forEach((r, i) => ctx.fillText(r, b.x + b.ancho / 2, b.y + b.alto * 0.4 + (i - (rs.length - 1) / 2) * px * 1.1));
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-reaccion", nombre: "Reacción de historieta", grupo: "stickers", descripcion: "¡WOW!, JAJAJA u OMG en una explosión que tiembla", duracion: 2.5,
+    params: [{ clave: "texto", tipo: "opcion", etiqueta: "Texto", defecto: "¡WOW!", opciones: ["¡WOW!", "JAJAJA", "¡OMG!", "¡BOOM!", "¿QUÉ?", "¡NO!"].map((v) => ({ v, etiqueta: v })) }, { clave: "color", tipo: "color", etiqueta: "Color", defecto: "marca.amarillo" }],
+    caja(W, H) { const s = Math.min(W, H) * 0.5; return { x: W * 0.5 - s / 2, y: H * 0.3 - s / 2, ancho: s, alto: s * 0.8 }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), s = b.ancho, col = color(p.color, marca);
+      ctx.save(); centrado(ctx, b, t, dur, "temblar");
+      ctx.beginPath(); for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2, r = (i % 2 ? 0.3 : 0.48) * s * (1 + 0.05 * Math.sin(t * 9 + i)); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.78); }
+      ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = s * 0.025; ctx.strokeStyle = "#000"; ctx.stroke();
+      const px = ajustar(ctx, p.texto, 400, TIT, s * 0.2, s * 0.62, 20); ctx.font = f(400, px, TIT); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      textoContorno(ctx, p.texto, 0, px * 0.05, oscuro(col) ? "#fff" : "#111", oscuro(col) ? "#000" : "#fff", px * 0.12);
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-cuenta", nombre: "Cuenta regresiva", grupo: "stickers", descripcion: "3, 2, 1… con un anillo que se vacía", duracion: 3,
+    params: [{ clave: "desde", tipo: "opcion", etiqueta: "Desde", defecto: "3", opciones: ["3", "5", "10"].map((v) => ({ v, etiqueta: v })) }],
+    caja(W, H) { const s = Math.min(W, H) * 0.42; return { x: W / 2 - s / 2, y: H * 0.42 - s / 2, ancho: s, alto: s }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), s = b.ancho, n = parseInt(p.desde, 10) || 3, paso = dur / n, i = Math.min(n - 1, Math.floor(t / paso)), u = (t - i * paso) / paso;
+      ctx.save(); ctx.translate(b.x + s / 2, b.y + s / 2); ctx.globalAlpha = sal(t, dur, 0.15);
+      ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.beginPath(); ctx.arc(0, 0, s * 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = s * 0.06; ctx.lineCap = "round"; ctx.strokeStyle = marca.amarillo; ctx.beginPath(); ctx.arc(0, 0, s * 0.4, -Math.PI / 2, -Math.PI / 2 + (1 - u) * Math.PI * 2); ctx.stroke();
+      const z = 1.3 - 0.3 * facil(clamp(u / 0.25, 0, 1)); ctx.scale(z, z); ctx.font = f(400, s * 0.46, TIT); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(n - i), 0, s * 0.03);
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-corazones", nombre: "Corazones que suben", grupo: "stickers", descripcion: "Corazones flotando, como en un vivo", duracion: 4,
+    params: [{ clave: "emoji", tipo: "opcion", etiqueta: "Qué sube", defecto: "❤️", opciones: ["❤️", "👍", "🔥", "😂", "⭐"].map((v) => ({ v, etiqueta: v })) }],
+    caja(W, H) { const w = Math.min(W, H) * 0.34; return { x: W - w - W * 0.04, y: H * 0.45, ancho: w, alto: H * 0.42 }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H } = e, b = this.caja(W, H);
+      ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (let i = 0; i < 14; i++) {
+        const u = (t * (0.35 + Efectos.azar(i) * 0.25) + Efectos.azar(i + 9)) % 1, x = b.x + b.ancho * (0.2 + 0.6 * Efectos.azar(i + 3)) + Math.sin(t * 2.4 + i) * b.ancho * 0.15, y = b.y + b.alto * (1 - u);
+        ctx.globalAlpha = Math.min(1, (1 - u) * 1.6) * Math.min(1, t * 2) * sal(t, dur, 0.4); ctx.font = fuenteEmoji(b.ancho * (0.16 + Efectos.azar(i + 5) * 0.1)); ctx.fillText(p.emoji, x, y);
+      }
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-brillos", nombre: "Brillos", grupo: "stickers", descripcion: "Destellos que titilan (ponelos sobre algo)", duracion: 3,
+    params: [{ clave: "color", tipo: "color", etiqueta: "Color", defecto: "#FFFFFF" }],
+    caja(W, H) { const s = Math.min(W, H) * 0.4; return { x: W / 2 - s / 2, y: H * 0.4 - s / 2, ancho: s, alto: s }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H } = e, b = this.caja(W, H), col = color(p.color, e.marca);
+      ctx.save(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = b.ancho * 0.05;
+      for (let i = 0; i < 9; i++) {
+        const fase = (t * 1.6 + Efectos.azar(i) * 3) % 1.4, a = fase < 0.7 ? Math.sin((fase / 0.7) * Math.PI) : 0; if (a <= 0.02) continue;
+        const x = b.x + b.ancho * Efectos.azar(i + 1), y = b.y + b.alto * Efectos.azar(i + 2), r = b.ancho * (0.04 + Efectos.azar(i + 4) * 0.06) * a;
+        ctx.globalAlpha = a * sal(t, dur, 0.3); ctx.beginPath(); ctx.moveTo(x, y - r * 2); ctx.quadraticCurveTo(x, y, x + r * 2, y); ctx.quadraticCurveTo(x, y, x, y + r * 2); ctx.quadraticCurveTo(x, y, x - r * 2, y); ctx.quadraticCurveTo(x, y, x, y - r * 2); ctx.fill();
+      }
+      ctx.restore();
+    },
+  });
+  def({
+    id: "sticker-flecha", nombre: "Flecha que señala", grupo: "stickers", descripcion: "Una flecha que va y viene marcando algo", duracion: 3,
+    params: [{ clave: "color", tipo: "color", etiqueta: "Color", defecto: "marca.rojo" }, { clave: "texto", tipo: "texto", etiqueta: "Texto (opcional)", defecto: "", mayus: true }],
+    caja(W, H) { const w = Math.min(W, H) * 0.4; return { x: W * 0.5 - w / 2, y: H * 0.5 - w * 0.25, ancho: w, alto: w * 0.5 }; },
+    dibujar(ctx, e) {
+      const { t, dur, p, W, H, marca } = e, b = this.caja(W, H), col = color(p.color, marca), va = Math.sin(t * 7) * b.ancho * 0.06;
+      ctx.save(); ctx.globalAlpha = ent(t, 0.25) * sal(t, dur); ctx.translate(b.x + va, b.y + b.alto / 2);
+      const L = b.ancho, g = b.alto * 0.34; ctx.beginPath(); ctx.moveTo(0, -g / 2); ctx.lineTo(L * 0.62, -g / 2); ctx.lineTo(L * 0.62, -b.alto / 2); ctx.lineTo(L, 0); ctx.lineTo(L * 0.62, b.alto / 2); ctx.lineTo(L * 0.62, g / 2); ctx.lineTo(0, g / 2); ctx.closePath();
+      ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 12; ctx.fillStyle = col; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 6; ctx.strokeStyle = "#fff"; ctx.stroke();
+      if (p.texto) { const px = b.alto * 0.34; ctx.font = f(400, px, TIT); ctx.textBaseline = "middle"; ctx.textAlign = "right"; textoContorno(ctx, limpio(p.texto), -px * 0.3, 0, "#fff", "#000", px * 0.16); }
       ctx.restore();
     },
   });
@@ -484,16 +652,20 @@ const Plantillas = (() => {
     for (const d of pl.params) { let v = params && params[d.clave] !== undefined && params[d.clave] !== "" ? params[d.clave] : d.defecto; if (d.clave === "usuario" && !v) v = marca.usuario; p[d.clave] = v; }
     return p;
   }
-  function cajaClip(clip, W, H, marca = EP.MARCA) {
+  // La caja del gráfico en el segundo t del proyecto (con sus fotogramas clave, si tiene).
+  const cajaEn = (clip, t) => (clip.claves && clip.claves.length && t != null ? Efectos.enClave(clip.claves, t - clip.inicio, clip.caja || {}) : clip.caja || {});
+  function cajaClip(clip, W, H, marca = EP.MARCA, t = null) {
     const pl = porIdMapa[clip.plantilla]; if (!pl) return { x: 0, y: 0, ancho: 10, alto: 10 };
-    const b = pl.caja(W, H, resolver(pl, clip.params, marca)), c = clip.caja || {}, s = c.escala || 1;
+    const b = pl.caja(W, H, resolver(pl, clip.params, marca)), c = cajaEn(clip, t), s = c.escala || 1;
     const cx = b.x + b.ancho / 2 + (c.x || 0), cy = b.y + b.alto / 2 + (c.y || 0);
     return { x: cx - (b.ancho * s) / 2, y: cy - (b.alto * s) / 2, ancho: b.ancho * s, alto: b.alto * s };
   }
   function dibujarClip(ctx, clip, t, W, H, rec = {}) {
     const pl = porIdMapa[clip.plantilla]; if (!pl) return;
-    const marca = rec.marca || EP.MARCA, p = resolver(pl, clip.params, marca), b = pl.caja(W, H, p), c = clip.caja || {}, s = c.escala || 1;
+    const marca = rec.marca || EP.MARCA, p = resolver(pl, clip.params, marca), b = pl.caja(W, H, p), c = cajaEn(clip, t), s = c.escala || 1;
     ctx.save();
+    const op = c.opacidad != null ? c.opacidad : clip.opacidad; if (op != null && op < 1) ctx.globalAlpha *= clamp(op, 0, 1);
+    if (clip.anim) Efectos.transformar(ctx, Efectos.animacion(clip.anim, t - clip.inicio, clip.duracion), b.x + b.ancho / 2 + (c.x || 0), b.y + b.alto / 2 + (c.y || 0), W, H);
     if (c.x || c.y || s !== 1 || c.rot) { const cx = b.x + b.ancho / 2, cy = b.y + b.alto / 2; ctx.translate(cx + (c.x || 0), cy + (c.y || 0)); if (c.rot) ctx.rotate(c.rot); ctx.scale(s, s); ctx.translate(-cx, -cy); }
     try { pl.dibujar(ctx, { t: t - clip.inicio, dur: clip.duracion, p, W, H, marca, rec }); } catch (e) { console.warn("plantilla", clip.plantilla, e); }
     ctx.restore();
@@ -510,7 +682,7 @@ const Plantillas = (() => {
   }
   return {
     lista, porId: (i) => porIdMapa[i], dibujarClip, cajaClip, cargarRecursos, dibujarSubtitulos, resolver, ESTILOS_SUBS,
-    GRUPOS: { marca: "Marca", zocalos: "Zócalos", placas: "Placas", titulares: "Titulares", info: "Datos", redes: "Redes", resaltar: "Resaltar", texto: "Texto" },
+    GRUPOS: { marca: "Marca", zocalos: "Zócalos", placas: "Placas", titulares: "Titulares", info: "Datos", redes: "Redes", resaltar: "Resaltar", texto: "Texto", stickers: "Stickers" },
     sol, zona,
   };
 })();

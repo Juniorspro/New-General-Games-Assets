@@ -8,7 +8,7 @@
 // ════════════════════════════════════════════════════════════════════════
 const Motor = (() => {
   let canvas = null, ctx = null, esc = 0.5, rec = { marca: EP.MARCA }, actx = null;
-  let reproduciendo = false, t0 = 0, base = 0, mezcla = null, raf = 0, pedido = false, tPausa = 0, nUbicar = 0;
+  let reproduciendo = false, t0 = 0, base = 0, mezcla = null, raf = 0, pedido = false, tPausa = 0, nUbicar = 0, previa = null;
   const oyentes = new Set();
   const audio = () => (actx = actx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }));
   const proyecto = () => Tienda.get().proyecto;
@@ -23,7 +23,7 @@ const Motor = (() => {
     if (pedido || reproduciendo) return; pedido = true;
     requestAnimationFrame(async () => {
       pedido = false; const p = proyecto(); if (!p || !ctx) return;
-      const t = tPausa, n = ++nUbicar;
+      const t = previa != null ? previa : tPausa, n = ++nUbicar;
       dibujar(p, t);                                        // primero lo que haya
       await Compositor.ubicar(p, t).catch(() => {});
       if (n === nUbicar && !reproduciendo) dibujar(p, t);  // y después el cuadro exacto
@@ -39,6 +39,8 @@ const Motor = (() => {
       const d = Medios.datos(f.c.medio); if (!d || d.tipo !== "video") continue;
       const v = Medios.video(f.c.medio, f.k); if (!v) continue;
       ahora.add(v);
+      // Al revés no se puede reproducir: se ubica cuadro por cuadro (la vista va a saltitos; la exportación sale bien).
+      if (f.c.reversa) { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - f.ts) > 0.05 && !v.seeking) v.currentTime = f.ts; continue; }
       const vel = f.c.velocidad || 1;
       if (v.playbackRate !== vel) v.playbackRate = vel;
       const fuera = Math.abs(v.currentTime - f.ts);
@@ -75,6 +77,9 @@ const Motor = (() => {
     Tienda.set({ reproduciendo: false, tiempo: tPausa }); avisar(tPausa); pedirCuadro();
   }
   function alternar() { reproduciendo ? parar() : reproducir(); }
+  // Mostrar otro momento sin mover la raya (el borde de un clip mientras se lo estira).
+  function verEn(t) { if (reproduciendo) return; previa = t; pedirCuadro(); }
+  function soltarVista() { if (previa == null) return; previa = null; pedirCuadro(); }
   function ir(t) {
     const p = proyecto(); t = clamp(t, 0, p ? Proyecto.duracion(p) : 0);
     const seguía = reproduciendo; if (seguía) parar();
@@ -101,7 +106,7 @@ const Motor = (() => {
   }
   function callar() { if (suelto) try { suelto.stop(); } catch (e) { /* */ } suelto = null; }
   return {
-    conectar, pedirCuadro, reproducir, parar, alternar, ir, tiempo, refrescarRecursos, escuchar, callar, audio,
+    conectar, pedirCuadro, reproducir, parar, alternar, ir, tiempo, refrescarRecursos, escuchar, callar, audio, verEn, soltarVista,
     get reproduciendo() { return reproduciendo; }, set escala(e) { esc = e; pedirCuadro(); },
     alTiempo: (f) => (oyentes.add(f), () => oyentes.delete(f)),
   };

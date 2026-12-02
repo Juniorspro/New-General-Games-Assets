@@ -81,14 +81,14 @@ const Recorte = (() => {
     const cx = Math.max(0, x0 * sx - mg), cy = Math.max(0, y0 * sy - mg), cw = Math.min(W, (x1 + 1) * sx + mg) - cx, ch = Math.min(H, (y1 + 1) * sy + mg) - cy;
     const fin = document.createElement("canvas"); fin.width = Math.round(cw); fin.height = Math.round(ch);
     fin.getContext("2d").drawImage(out, cx, cy, cw, ch, 0, 0, fin.width, fin.height);
-    return { blob: await new Promise((ok) => fin.toBlob(ok, "image/png")), ancho: fin.width, alto: fin.height, tocaAbajo: (y1 + 1) / mh > 0.95 };
+    return { blob: await aBlob(fin, "image/png"), ancho: fin.width, alto: fin.height, tocaAbajo: (y1 + 1) / mh > 0.95 };
   }
   // Sin recortador: la foto entera, en un recuadro (para que igual sirva).
   async function enRecuadro(blob) {
     const bm = await createImageBitmap(blob), k = Math.min(1, 900 / Math.max(bm.width, bm.height));
     const c = document.createElement("canvas"); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
     c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height);
-    return { blob: await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)), ancho: c.width, alto: c.height, recuadro: true };
+    return { blob: await aBlob(c, "image/jpeg", 0.92), ancho: c.width, alto: c.height, recuadro: true };
   }
   return { cargar, recortar, enRecuadro, puede: () => !Plataforma.artifact };
 })();

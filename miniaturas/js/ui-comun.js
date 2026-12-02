@@ -54,7 +54,7 @@ const ICONOS = {
   atras: "M15 18l-6-6 6-6", cerrar: "M18 6L6 18|M6 6l12 12", check: "M20 6L9 17l-5-5", otra: "M23 4v6h-6|M1 20v-6h6|M3.51 9a9 9 0 0 1 14.85-3.36L23 10|M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
   texto: "M4 7V4h16v3|M9 20h6|M12 4v16", persona: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2|c:12,7,4", capas: "M12 2L2 7l10 5 10-5-10-5z|M2 17l10 5 10-5|M2 12l10 5 10-5",
   rayo: "M13 2L3 14h9l-1 8 10-12h-9l1-8z", grilla: "r:3,3,7,7,1|r:14,3,7,7,1|r:14,14,7,7,1|r:3,14,7,7,1", estrella: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z",
-  ajustes: "M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6", espejo: "M12 3v18|M16 7l4 5-4 5z|M8 7l-4 5 4 5z", recortar: "M6.13 1L6 16a2 2 0 0 0 2 2h15|M1 6.13L16 6a2 2 0 0 1 2 2v15", info: "c:12,12,10|M12 16v-4|M12 8h.01",
+  ajustes: "M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6", espejo: "M12 3v18|M16 7l4 5-4 5z|M8 7l-4 5 4 5z", recortar: "M6.13 1L6 16a2 2 0 0 0 2 2h15|M1 6.13L16 6a2 2 0 0 1 2 2v15", copiar: "r:9,9,13,13,2|M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1", ojoNo: "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94|M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19|M1 1l22 22", superponer: "r:2,6,14,14,2|r:8,2,14,14,2", info: "c:12,12,10|M12 16v-4|M12 8h.01",
 };
 function Icono({ n, t }) {
   const partes = (ICONOS[n] || "").split("|").map((d, i) => {
@@ -98,7 +98,8 @@ function Lienzo({ c, marcar, alTocar, refCajas, clase = "" }) {
   const ref = useRef(null), caja = useRef(null), [tam, setTam] = useState(0);
   const version = useEstado((e) => e.version), f = MP.FORMATOS[c.formato] || MP.FORMATOS.youtube;
   useLayoutEffect(() => { const el = caja.current; if (!el) return; const m = () => setTam(el.clientWidth); m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect(); }, []);
-  useEffect(() => { if (c.fondo.img) Imagenes.traer(c.fondo.img); if (c.persona && c.persona.img) Imagenes.traer(c.persona.img); }, [c.fondo.img, c.persona && c.persona.img]);
+  const encima = (c.elementos || []).map((e) => e.img || "").join(",");
+  useEffect(() => { if (c.fondo.img) Imagenes.traer(c.fondo.img); if (c.persona && c.persona.img) Imagenes.traer(c.persona.img); for (const k of encima.split(",")) if (k) Imagenes.traer(k); }, [c.fondo.img, c.persona && c.persona.img, encima]);
   useEffect(() => {
     const cv = ref.current; if (!cv || !tam) return;
     const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(tam * dpr), H = Math.round((W * f.alto) / f.ancho);
@@ -109,22 +110,51 @@ function Lienzo({ c, marcar, alTocar, refCajas, clase = "" }) {
     <canvas ref=${ref} onPointerDown=${alTocar && ((ev) => alTocar(ev, "abajo"))} onPointerMove=${alTocar && ((ev) => alTocar(ev, "mover"))} onPointerUp=${alTocar && ((ev) => alTocar(ev, "arriba"))} onPointerCancel=${alTocar && ((ev) => alTocar(ev, "arriba"))}></canvas></div>`;
 }
 const nombreArchivo = (c, ext) => "miniatura-" + ((c.textos[0] && c.textos[0].texto) || c.pedido.es || "papuchon").replace(/\*/g, "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 40) + "." + ext;
-// Exporta a JPG en el tamaño final de la red (YouTube pide menos de 2 MB).
+// La miniatura final en JPEG (YouTube pide menos de 2 MB). Se dibuja por procesador: así sale
+// también con la pantalla apagada, cuando Android frena la placa de video del WebView.
 async function exportar(c) {
-  const f = MP.FORMATOS[c.formato] || MP.FORMATOS.youtube, cv = document.createElement("canvas"); cv.width = f.ancho; cv.height = f.alto;
-  await Diseno.listo(); await Promise.all([c.fondo.img && Imagenes.traer(c.fondo.img), c.persona && c.persona.img && Imagenes.traer(c.persona.img)]);
-  Diseno.dibujar(cv.getContext("2d"), c, f.ancho, f.alto, recursos());
+  const f = MP.FORMATOS[c.formato] || MP.FORMATOS.youtube, { c: cv, g } = lienzoCPU(f.ancho, f.alto);
+  await Diseno.listo(); await Promise.all([c.fondo.img && Imagenes.traer(c.fondo.img), c.persona && c.persona.img && Imagenes.traer(c.persona.img), ...(c.elementos || []).filter((e) => e.img).map((e) => Imagenes.traer(e.img))]);
+  Diseno.dibujar(g, c, f.ancho, f.alto, recursos());
   let q = 0.92, blob;
-  do { blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", q)); q -= 0.06; } while (blob.size > 1.95e6 && q > 0.5);
+  do { blob = await aBlob(cv, "image/jpeg", q); q -= 0.06; } while (blob && blob.size > 1.95e6 && q > 0.5);
+  if (!blob) throw new Error("El teléfono no pudo convertir la miniatura a JPEG");
   return blob;
 }
 async function guardarComo(c, callado) {
   try {
     const b = await exportar(c), como = await Plataforma.guardarArchivo(b, nombreArchivo(c, "jpg"));
-    if (!callado) aviso(Plataforma.android ? "Descargada en Descargas/Papuchon" : como === "guardado" ? "Miniatura guardada" : "Descargando la miniatura", "ok");
+    if (!callado) aviso(Plataforma.android ? "Guardada en " + carpetaLinda(Plataforma.ultimaCarpeta) : como === "guardado" ? "Miniatura guardada" : "Descargando la miniatura", "ok");
     return true;
-  } catch (e) { aviso(e.message, "error", 6000); return false; }
+  } catch (e) { aviso("No se pudo guardar: " + Registro.anotar("guardar miniatura", e) + " (Motores → Copiar el error)", "error", 8000); return false; }
 }
 async function compartirComo(c) {
   try { await Plataforma.compartir(await exportar(c), nombreArchivo(c, "jpg")); } catch (e) { if (e.name !== "AbortError") aviso("No se pudo compartir: " + e.message, "error"); }
+}
+
+// ── Mientras crea: a los 20 s sin tocar, la pantalla queda negra y al mínimo de brillo. La app
+// sigue al frente, así termina igual de rápido, y gasta casi nada. Un toque la prende.
+let apagarPantalla = null;
+const tactil = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+function PantallaNegra({ activo, texto }) {
+  const [negra, setNegra] = useState(false), ref = useRef({ t: 0, negra: false });
+  useEffect(() => {
+    const r = ref.current; if (!activo || !tactil) return;
+    const poner = (si) => { r.negra = si; setNegra(si); Plataforma.pantalla(si ? "oscura" : "despierta"); };
+    const armar = () => { clearTimeout(r.t); r.t = setTimeout(() => poner(true), 20000); };
+    const toque = () => { if (r.negra) poner(false); armar(); };
+    Plataforma.pantalla("despierta"); armar(); addEventListener("pointerdown", toque, true);
+    apagarPantalla = () => { clearTimeout(r.t); poner(true); };
+    return () => { clearTimeout(r.t); removeEventListener("pointerdown", toque, true); apagarPantalla = null; r.negra = false; setNegra(false); Plataforma.pantalla("normal"); };
+  }, [activo]);
+  if (!activo || !negra) return null;
+  return html`<div class="negra" aria-label="Pantalla apagada mientras crea: tocá para prenderla"><div><b>${texto || "Creando…"}</b><small>Sigue trabajando. Tocá para ver.</small></div></div>`;
+}
+// Un error con su detalle, para copiarlo o mandarlo: así se arregla sin adivinar.
+function CajaError({ titulo, mensaje, alReintentar }) {
+  const [copiado, setCopiado] = useState(false);
+  return html`<div class="caja-error" role="alert"><b>${titulo}</b>${mensaje && html`<div class="nota">${mensaje}</div>`}
+    <div class="fila">${alReintentar && html`<${Boton} chico tipo="rojo" onClick=${alReintentar}>Probar de nuevo<//>`}
+      <${Boton} chico icono="copiar" onClick=${async () => setCopiado(await Registro.copiar())}>${copiado ? "Copiado" : "Copiar el error"}<//>
+      ${Plataforma.android && html`<${Boton} chico icono="compartir" onClick=${() => window.AndroidPapuchon.compartirTexto(Registro.texto())}>Mandarlo<//>`}</div></div>`;
 }

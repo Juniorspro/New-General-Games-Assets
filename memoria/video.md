@@ -150,12 +150,50 @@ Artifact: https://claude.ai/artifact/Q4mtQUHLUMgfv4CsqeAiZ6 (capacidad `download
 - **La llave de firma se pierde con el contenedor** (`~/.papuchon/estudio.jks`,
   fuera del repo a propósito): con la nueva, Android no deja actualizar y hay
   que desinstalar (se borra lo guardado en la app). Avisarlo siempre.
-- **Pendiente (30/10)**: `onPause` de `estudio-papuchon/android/.../Principal.java`
-  evalúa `window.Motor && Motor.parar()`, pero `Motor` es `const` global y no
-  cuelga de `window`: no hace nada y la vista previa puede seguir sonando con
-  la app atrás. Va `typeof Motor !== "undefined" && Motor.parar()` en el
-  próximo APK. No toca la exportación (usa sus propios `<video>`).
+- **Arreglado en la 1.2.0**: `onPause` evaluaba `window.Motor && Motor.parar()`,
+  pero `Motor` es `const` global y no cuelga de `window` (lo mismo `Tienda`,
+  `Efectos`…: en las pruebas, `typeof Tienda`). Ahora es
+  `typeof Motor !== "undefined" && Motor.parar()`.
 - **Exportar con la app atrás, en un teléfono real: sin comprobar.** Dudas que
   solo se ven ahí: si el WebView frena el GPU del canvas o el `<video>` cuando
   la ventana no se ve (en la prueba sin cabeza, `document.hidden` forzado,
   anda). Si el porcentaje del aviso se queda quieto, mirar eso primero.
+- **1.2.0 (2/12, "No descarga, dice error… con la pantalla apagada… agregá
+  superposición… al estirar la línea de tiempo es medio molesto… más de 20-25
+  funciones como CapCut")**. El error de descarga **no se vio** (no mandó
+  captura): se atacó por todos lados y ahora la app lo dice y lo copia.
+  - **Trampa**: `canvas.toBlob` puede devolver `null` o no llamar nunca (lienzo
+    grande, GPU perdida con la pantalla apagada). En Miniaturas eso terminaba
+    en `blob.size` de `null` = "error". `aBlob(cv, tipo, q)` en `base.js` de
+    las dos apps: tope de 15 s y, si no, `toDataURL`. Probable causa del error,
+    **sin comprobar** en un teléfono.
+  - Guardar en Android: Descargas → carpeta del tipo → carpeta de la app, y
+    `"error:<motivo de cada intento>"` en vez de un `null` mudo; la página
+    reintenta con otro nombre. `Registro` (las dos apps) junta los errores con
+    la versión, el Android y el WebView (`AndroidPapuchon.info()`), y la
+    `CajaError` tiene "Copiar el error" y "Mandarlo".
+  - **Pantalla apagada**: lo único que Android garantiza es la app al frente.
+    "Apagar la pantalla" = `FLAG_KEEP_SCREEN_ON` + brillo 0 + capa negra (sola a
+    los 20 s sin tocar, o ya con el botón; un toque la prende). Si igual se apaga con el botón: `WebPapuchon`
+    miente la visibilidad mientras hay trabajo, el lienzo de exportar va por
+    procesador (`lienzoCPU`, `willReadFrequently`) y un vigía avisa "se frenó"
+    en el aviso en vez de fallar; al volver (`papuchon-adelante`) sigue, sin
+    dibujar cuadros viejos. **En un teléfono, sin comprobar.**
+  - Línea de tiempo: manijas **afuera** del clip (26 px), globo con la
+    duración, se corre sola contra el borde, imán (12 px / zoom) a la raya y a
+    bordes de otros clips. **Trampa de la prueba**: un clip de video no se
+    estira más que su archivo, ni empieza antes del segundo 0 del archivo
+    (`desde = 0`): la prueba esperaba más y era la app la que tenía razón.
+  - Funciones nuevas: `js/efectos.js` (filtros con intensidad, ajustes,
+    mezclas, máscaras, croma, animaciones, fotogramas clave con smoothstep,
+    14 efectos de pista), `js/ui-mas.js` (inspector, paneles), `js/respaldo.js`
+    (ZIP sin comprimir con CRC32 propio; restaurar suma, no borra). Máscara y
+    croma se dibujan en una capa por procesador. Invertir: el audio usa
+    `Medios.audioBufferReverso`, el video busca cuadro a cuadro.
+  - Pruebas sin cabeza con un `AndroidPapuchon` falso (`addInitScript`) en
+    `scratchpad/prueba/`: `ep-capcut.cjs` (28 OK), `ep-linea.cjs` (14 OK:
+    manijas, imán, exportar 480p a 24 cuadros, guardar al 2.º intento, error
+    copiado), `mini2.cjs` (12 OK). Video de prueba: 4 cuadrantes de color.
+  - **La llave de firma se perdió otra vez** (contenedor nuevo): la 1.2.0 se
+    firmó con otra y hay que desinstalar la 1.1.0. Desde la 1.2.0 está la copia
+    de seguridad (Inicio → Guardar copia de todo) para la próxima vez.

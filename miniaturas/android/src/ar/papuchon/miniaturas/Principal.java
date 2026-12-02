@@ -2,6 +2,7 @@ package ar.papuchon.miniaturas;
 
 import android.app.Activity;
 import ar.papuchon.comun.PuenteBase;
+import ar.papuchon.comun.WebPapuchon;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -57,7 +58,7 @@ public class Principal extends Activity {
     static final String RZ_BIZ = "https://lab.rezona.ai/tln/biz/cli/authorizations";
     static final int ELEGIR = 1;
 
-    WebView web;
+    WebPapuchon web;
     ValueCallback<Uri[]> alElegir;
     SharedPreferences prefs;
 
@@ -69,7 +70,7 @@ public class Principal extends Activity {
         w.setStatusBarColor(Color.parseColor("#0f0f13"));
         w.setNavigationBarColor(Color.parseColor("#131318"));
 
-        web = new WebView(this);
+        web = new WebPapuchon(this);   // sigue trabajando con la app atrás mientras exporta o crea
         web.setBackgroundColor(Color.parseColor("#0f0f13"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -181,6 +182,8 @@ public class Principal extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
+    @Override protected void onStart() { super.onStart(); if (web != null) web.avisarAtras(false); }
+    @Override protected void onStop() { super.onStop(); if (web != null) web.avisarAtras(true); }
 
     // ── Rezona ──
     String llaveRezona() {
@@ -217,7 +220,7 @@ public class Principal extends Activity {
 
     /** Lo que la página le pide a Android. */
     class Puente extends PuenteBase {
-        Puente() { super(Principal.this); }
+        Puente() { super(Principal.this, Principal.this.web); }
 
         @JavascriptInterface public boolean rezonaDisponible() { return !llaveRezona().isEmpty(); }
 

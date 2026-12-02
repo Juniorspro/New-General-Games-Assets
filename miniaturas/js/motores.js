@@ -204,7 +204,8 @@ const Motores = (() => {
   // ═══ Diseño sin IA ═══
   async function genLocal(p) {
     const cv = Diseno.fondoLocal(p.ancho, p.alto, p.estilo, p.semilla);
-    return { blob: await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92)) };
+    const blob = await aBlob(cv, "image/jpeg", 0.92); if (!blob) throw new Error("no se pudo armar el fondo local");
+    return { blob };
   }
 
   const GEN = { rezona: genRezona, horde: genHorde, hf: genHF, pollinations: genPollinations, local: genLocal };
@@ -252,12 +253,12 @@ const Motores = (() => {
           Object.assign(t, { blob: r.blob, motor: k, detalle: r.detalle, provisional: false, estado: "listo", texto: "Lista" }); cambio(); break;
         } catch (e) {
           if (e.name === "AbortError") { t.estado = "cancelada"; t.texto = "Cancelada"; cambio(); return; }
-          console.warn("motor", k, e.message);
+          console.warn("motor", k, e.message); (t.errores = t.errores || []).push(INFO[k].nombre + ": " + e.message);
           if (t.blob && t.provisional) { Object.assign(t, { provisional: false, estado: "listo", texto: "Lista" }); cambio(); break; }   // nos quedamos con la rápida
           if (!e.siguiente && k !== "rezona") enfriar(k, 300, e.message);
         }
       }
-      if (!t.blob) { t.estado = "error"; t.texto = "No se pudo"; cambio(); }
+      if (!t.blob) { t.estado = "error"; t.texto = "No se pudo"; t.error = (t.errores || []).join(" · ") || "ningún motor respondió"; cambio(); }
     }
     const promesa = (async () => { await Promise.all(tareas.map(hacer)); return tareas; })();
     return { tareas, promesa, titulo: prep.then((x) => x.titulo), cancelar: () => senal.abort() };

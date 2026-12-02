@@ -11,7 +11,16 @@ const Exportador = (() => {
     alta: { nombre: "Alta (1080p)", escala: 1, bits: 12e6 },
     normal: { nombre: "Normal (1080p, pesa menos)", escala: 1, bits: 7e6 },
     liviana: { nombre: "Liviana (720p)", escala: 2 / 3, bits: 4e6 },
+    chica: { nombre: "Chica (480p, para mandar)", escala: 4 / 9, bits: 1.8e6 },
   };
+  const CUADROS = { 24: "24 (cine)", 30: "30 (normal)", 60: "60 (fluido)" };
+  // Con la app atrás: se espera a que vuelva (evento de la app o la pestaña visible), o un rato.
+  const esperarAdelante = (ms) => new Promise((ok) => {
+    const fin = () => { clearTimeout(t); removeEventListener("papuchon-adelante", fin); document.removeEventListener("visibilitychange", vis); ok(); };
+    const vis = () => { if (!document.hidden) fin(); }, t = setTimeout(fin, ms);
+    addEventListener("papuchon-adelante", fin); document.addEventListener("visibilitychange", vis);
+  });
+  const atras = () => !!window.__appAtras || document.hidden;
   const par = (n) => Math.max(2, Math.round(n / 2) * 2);
   async function elegirVideo(w, h, fps, bits) {
     const prueba = [
@@ -71,9 +80,9 @@ const Exportador = (() => {
   });
 
   async function conWebCodecs(p, cal, op) {
-    const fps = p.formato.fps || 30, W = par(p.formato.ancho * cal.escala), H = par(p.formato.alto * cal.escala), sr = 48000;
+    const fps = op.fps || p.formato.fps || 30, W = par(p.formato.ancho * cal.escala), H = par(p.formato.alto * cal.escala), sr = 48000;
     const D = Proyecto.duracion(p), total = Math.ceil(D * fps);
-    const vid = await elegirVideo(W, H, fps, cal.bits); if (!vid) throw new Error("sin codificador de video");
+    const vid = await elegirVideo(W, H, fps, cal.bits * (fps > 30 ? 1.5 : 1)); if (!vid) throw new Error("Este teléfono no tiene codificador de video para " + W + "×" + H + ". Probá con otra calidad.");
     const aud = await elegirAudio(sr);
     const objetivo = new Mp4Muxer.ArrayBufferTarget();
     const muxer = new Mp4Muxer.Muxer({
@@ -100,25 +109,36 @@ const Exportador = (() => {
       await aenc.flush(); aenc.close();
     }
     // Video: cuadro por cuadro, cada video ubicado exacto antes de dibujar.
+    // Dos lienzos: el de la placa de video (rápido) y uno por procesador para cuando la app queda
+    // atrás o con la pantalla apagada, que es cuando Android frena la placa del WebView.
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    const ctx = cv.getContext("2d", { alpha: false });
+    const ctx = cv.getContext("2d", { alpha: false }), cpu = lienzoCPU(W, H);
     const rec = { ...(await Compositor.recursos(Tienda.get().marca)), esc: W / p.formato.ancho, prefijo: "x" };   // sus propios <video>
     const t0 = performance.now();
-    for (let i = 0; i < total; i++) {
-      if (error) throw error;
-      if (op.cancelado && op.cancelado()) { try { venc.close(); } catch (e) { /* */ } throw new Error("cancelado"); }
-      const t = i / fps;
-      await Compositor.ubicar(p, t, 0.25 / fps, true, "x");
-      Compositor.dibujar(ctx, p, t, rec);
-      const fr = new VideoFrame(cv, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) });
-      venc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
-      while (venc.encodeQueueSize > 6) await descongestion(venc);
-      if (op.alAvance && (i % 3 === 0 || i === total - 1)) {
-        const pasado = (performance.now() - t0) / 1000, resta = (pasado / (i + 1)) * (total - i - 1);
-        op.alAvance((i + 1) / total, cv, `Cuadro ${i + 1} de ${total} · faltan ${Math.ceil(resta)} s`);
+    // Vigía: si pasan 15 s sin un cuadro nuevo, el aviso de Android lo dice (y sigue solo al volver).
+    let ultimo = Date.now(), frenado = false, pct = 0;
+    const vigia = setInterval(() => { if (!frenado && Date.now() - ultimo > 15000) { frenado = true; Plataforma.trabajo("avance", "Exportando el video", "Se frenó con la pantalla apagada: prendela y sigue sola", pct); } }, 5000);
+    try {
+      for (let i = 0; i < total; i++) {
+        if (error) throw error;
+        if (op.cancelado && op.cancelado()) { try { venc.close(); } catch (e) { /* */ } throw new Error("cancelado"); }
+        const t = i / fps;
+        let bien = await Compositor.ubicar(p, t, 0.25 / fps, !atras(), "x");
+        // Con la app atrás, un video que no llegó a su cuadro se espera: mejor tardar que un cuadro viejo.
+        for (let n = 0; !bien && atras() && n < 60; n++) { await esperarAdelante(10000); bien = await Compositor.ubicar(p, t, 0.25 / fps, false, "x"); }
+        const lienzo = atras() ? cpu : { c: cv, g: ctx };
+        Compositor.dibujar(lienzo.g, p, t, rec);
+        const fr = new VideoFrame(lienzo.c, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) });
+        venc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
+        while (venc.encodeQueueSize > 6) await descongestion(venc);
+        ultimo = Date.now(); frenado = false; pct = Math.floor(((i + 1) / total) * 100);
+        if (op.alAvance && (i % 3 === 0 || i === total - 1)) {
+          const pasado = (performance.now() - t0) / 1000, resta = (pasado / (i + 1)) * (total - i - 1);
+          op.alAvance((i + 1) / total, lienzo.c, `Cuadro ${i + 1} de ${total} · faltan ${Math.ceil(resta)} s`);
+        }
       }
-    }
-    await venc.flush(); venc.close();
+      await venc.flush(); venc.close();
+    } finally { clearInterval(vigia); }
     if (error) throw error;
     muxer.finalize();
     const blob = new Blob([objetivo.buffer], { type: "video/mp4" });
@@ -164,11 +184,16 @@ const Exportador = (() => {
 
   // Una foto del cuadro actual (portada para TikTok).
   async function foto(p, t) {
-    const W = p.formato.ancho, H = p.formato.alto, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const W = p.formato.ancho, H = p.formato.alto, { c: cv, g } = lienzoCPU(W, H);
     await Compositor.ubicar(p, t);
-    Compositor.dibujar(cv.getContext("2d"), p, t, { ...(await Compositor.recursos(Tienda.get().marca)), esc: 1 });
-    const blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.92));
+    Compositor.dibujar(g, p, t, { ...(await Compositor.recursos(Tienda.get().marca)), esc: 1 });
+    const blob = await aBlob(cv, "image/jpeg", 0.92); if (!blob) throw new Error("No se pudo armar la foto");
     return { blob, nombre: nombreArchivo(p, "jpg").replace(".jpg", "-portada.jpg") };
   }
-  return { exportar, foto, CALIDADES, nombreArchivo };
+  // Solo el audio mezclado (voz, música, efectos y el sonido de los videos), en WAV.
+  async function soloAudio(p) {
+    const ab = await Mezcla.renderizar(p, 0, Proyecto.duracion(p), 48000);
+    return { blob: Mezcla.wav(ab), nombre: nombreArchivo(p, "wav") };
+  }
+  return { exportar, foto, soloAudio, CALIDADES, CUADROS, nombreArchivo };
 })();

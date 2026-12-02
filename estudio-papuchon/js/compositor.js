@@ -9,21 +9,17 @@
 const Compositor = (() => {
   const TRANSICIONES = {
     ninguna: "Corte", fundido: "Fundido", negro: "Por negro", flash: "Flash blanco",
-    deslizar: "Deslizar", zoom: "Zoom", papuchon: "Cortina del canal",
+    deslizar: "Deslizar", subir: "Subir", zoom: "Zoom", alejar: "Alejar", girar: "Girar", desenfoque: "Desenfoque",
+    barrido: "Barrido", circulo: "Círculo", glitch: "Glitch", papuchon: "Cortina del canal",
   };
-  const FILTROS = {
-    ninguno: { nombre: "Normal", css: "" },
-    vivo: { nombre: "Vivo", css: "saturate(1.35) contrast(1.08)" },
-    noticiero: { nombre: "Noticiero", css: "contrast(1.12) saturate(1.1) brightness(1.03)" },
-    calido: { nombre: "Cálido", css: "sepia(0.25) saturate(1.2)" },
-    frio: { nombre: "Frío", css: "hue-rotate(-12deg) saturate(0.9) brightness(1.04)" },
-    bn: { nombre: "Blanco y negro", css: "grayscale(1) contrast(1.15)" },
-    archivo: { nombre: "Archivo viejo", css: "sepia(0.6) contrast(0.95) brightness(0.95)" },
-  };
+  const FILTROS = Efectos.FILTROS;
   const ENCUADRES = { relleno: "Entero con fondo", cubrir: "Llenar pantalla", contener: "Entero con barras" };
-  const MOVIMIENTOS = { ninguno: "Quieto", acercar: "Acercar lento", alejar: "Alejar lento" };
-  const MARCOS = { ninguno: "Sin marco", blanco: "Blanco", rojo: "Rojo", amarillo: "Amarillo" };
-  const filtroOK = (() => { try { const c = document.createElement("canvas").getContext("2d"); c.filter = "blur(1px)"; return c.filter === "blur(1px)"; } catch (e) { return false; } })();
+  const MOVIMIENTOS = {
+    ninguno: "Quieto", acercar: "Acercar lento", alejar: "Alejar lento", zoomRapido: "Zoom rápido", paneoDer: "Paneo a la derecha",
+    paneoIzq: "Paneo a la izquierda", subir: "Subir", bajar: "Bajar", girarSuave: "Girar suave",
+  };
+  const MARCOS = { ninguno: "Sin marco", blanco: "Blanco", rojo: "Rojo", amarillo: "Amarillo", negro: "Negro" };
+  const LIENZOS = { desenfoque: "Desenfocado", color: "Color", degradado: "Degradado" };
 
   // Lienzo chico para el fondo borroso: se dibuja el cuadro a 36 px y se estira.
   const chico = document.createElement("canvas"); chico.width = 36; chico.height = 64;
@@ -35,8 +31,8 @@ const Compositor = (() => {
   // (al volver a la app, al tocar algo) los movía de lugar en medio de la exportación.
   function clave(pista, indice, pre = "") { return pre + (pista.tipo === "video" ? "v" + (indice % 2) : pista.id); }
   function tiempoFuente(c, t) {
-    const v = c.velocidad || 1;
-    return clamp(c.desde + (t - c.inicio) * v, 0, Math.max(0, (c.largo || c.hasta) - 0.04));
+    const v = c.velocidad || 1, ts = c.reversa ? c.hasta - (t - c.inicio) * v - 0.02 : c.desde + (t - c.inicio) * v;   // al revés: del final al principio
+    return clamp(ts, 0, Math.max(0, (c.largo || c.hasta) - 0.04));
   }
   function fuente(c, k) {
     const d = Medios.datos(c.medio); if (!d) return null;
@@ -87,28 +83,35 @@ const Compositor = (() => {
     g.save(); g.translate(X + A / 2, Y + B / 2); if (geo.espejo) g.scale(-1, 1); if (geo.giro) g.rotate((geo.giro * Math.PI) / 180);
     const dw = geo.rot ? B : A, dh = geo.rot ? A : B; g.drawImage(fu, geo.sx, geo.sy, geo.sw, geo.sh, -dw / 2, -dh / 2, dw, dh); g.restore();
   }
-  function dibujarFuente(ctx, fu, W, H, enc, c, t, conFondo) {
+  // `lienzo`: con qué se llena lo que no cubre el cuadro en modo "relleno" (solo la pista principal).
+  function dibujarFuente(ctx, fu, W, H, enc, c, t, lienzo) {
     const geo = geometria(fu, c), fw = geo.fw, fh = geo.fh, modo = (enc && enc.modo) || "relleno";
-    let z = (enc && enc.zoom) || 1;
+    let z = (enc && enc.zoom) || 1, mx = 0, my = 0, giro = 0;
     const mov = enc && enc.movimiento, d = Proyecto.dur(c), q = clamp((t - c.inicio) / d, 0, 1);
     if (mov === "acercar") z *= 1 + 0.12 * q; else if (mov === "alejar") z *= 1.12 - 0.12 * q;
+    else if (mov === "zoomRapido") z *= 1 + 0.25 * facil(clamp((t - c.inicio) / 0.35, 0, 1));
+    else if (mov === "paneoDer" || mov === "paneoIzq") { z *= 1.14; mx = (mov === "paneoDer" ? 1 : -1) * (q - 0.5) * 0.1; }
+    else if (mov === "subir" || mov === "bajar") { z *= 1.14; my = (mov === "bajar" ? 1 : -1) * (q - 0.5) * 0.1; }
+    else if (mov === "girarSuave") { z *= 1.1; giro = (q - 0.5) * 0.07; }
     const cubre = Math.max(W / fw, H / fh), entra = Math.min(W / fw, H / fh);
     const e = (modo === "cubrir" ? cubre : entra) * z, w = fw * e, h = fh * e;
-    const x = (W - w) / 2 + ((enc && enc.x) || 0) * W, y = (H - h) / 2 + ((enc && enc.y) || 0) * H;
-    if (modo === "relleno" && conFondo && (w < W - 1 || h < H - 1)) {
-      // Fondo: el mismo cuadro, borroso y oscurecido, llenando la pantalla.
-      const ec = Math.max(chico.width / fw, chico.height / fh);
-      gChico.clearRect(0, 0, chico.width, chico.height);
-      pintarGeo(gChico, fu, geo, (chico.width - fw * ec) / 2, (chico.height - fh * ec) / 2, fw * ec, fh * ec);
-      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(chico, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
-      ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(0, 0, W, H); ctx.restore();
+    const x = (W - w) / 2 + (((enc && enc.x) || 0) + mx) * W, y = (H - h) / 2 + (((enc && enc.y) || 0) + my) * H;
+    if (modo === "relleno" && lienzo && (w < W - 1 || h < H - 1)) {
+      const tipo = lienzo.tipo || "desenfoque";
+      if (tipo === "color") { ctx.fillStyle = lienzo.color || "#000"; ctx.fillRect(0, 0, W, H); }
+      else if (tipo === "degradado") { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, lienzo.color || EP.MARCA.rojo); g.addColorStop(1, lienzo.color2 || "#000"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+      else {
+        // Fondo: el mismo cuadro, borroso y oscurecido, llenando la pantalla.
+        const ec = Math.max(chico.width / fw, chico.height / fh);
+        gChico.clearRect(0, 0, chico.width, chico.height);
+        pintarGeo(gChico, fu, geo, (chico.width - fw * ec) / 2, (chico.height - fh * ec) / 2, fw * ec, fh * ec);
+        ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(chico, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
+        ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(0, 0, W, H); ctx.restore();
+      }
     }
-    pintarGeo(ctx, fu, geo, x, y, w, h);
-  }
-  function conFiltro(ctx, c, fn) {
-    const fl = c.filtro && FILTROS[c.filtro.tipo];
-    if (filtroOK && fl && fl.css) { ctx.save(); ctx.filter = fl.css; fn(); ctx.restore(); } else fn();
+    if (giro) { ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(giro); ctx.translate(-(x + w / 2), -(y + h / 2)); pintarGeo(ctx, fu, geo, x, y, w, h); ctx.restore(); }
+    else pintarGeo(ctx, fu, geo, x, y, w, h);
   }
   function opacidadFundido(c, t) {
     let a = 1; const d = Proyecto.dur(c), r = t - c.inicio;
@@ -119,15 +122,18 @@ const Compositor = (() => {
 
   function principal(ctx, p, k, t, W, H, rec) {
     const capas = capasPrincipal(k, t, rec.prefijo || ""); if (!capas.length) return;
+    const lienzo = p.lienzo || { tipo: "desenfoque" };
     const pinta = (x, extra) => {
       const fu = fuente(x.c, x.k); if (!fu) return false;
       ctx.save(); if (extra) extra();
-      conFiltro(ctx, x.c, () => dibujarFuente(ctx, fu, W, H, x.c.encuadre, x.c, t, true));
+      Efectos.color(ctx, x.c, () => dibujarFuente(ctx, fu, W, H, x.c.encuadre, x.c, t, lienzo), W, H);
       ctx.restore(); return true;
     };
     const act = capas.find((x) => x.rol === "actual"), otra = capas.find((x) => x.rol !== "actual");
     if (!otra) {
-      ctx.save(); ctx.globalAlpha = opacidadFundido(act.c, t); pinta(act); ctx.restore();
+      ctx.save(); ctx.globalAlpha = opacidadFundido(act.c, t) * clamp(act.c.opacidad != null ? act.c.opacidad : 1, 0, 1);
+      Efectos.transformar(ctx, Efectos.animacion(act.c.anim, t - act.c.inicio, Proyecto.dur(act.c)), W / 2, H / 2, W, H);
+      pinta(act); ctx.restore();
       return;
     }
     // Transición entre `de` y `a` con avance x (0→1).
@@ -144,6 +150,30 @@ const Compositor = (() => {
       if (x < 0.5) pinta(de, () => { ctx.translate(W / 2, H / 2); ctx.scale(1 + e * 0.6, 1 + e * 0.6); ctx.translate(-W / 2, -H / 2); });
       else pinta(a, () => { ctx.translate(W / 2, H / 2); ctx.scale(1.6 - e * 0.6, 1.6 - e * 0.6); ctx.translate(-W / 2, -H / 2); });
       ctx.fillStyle = "#fff"; ctx.globalAlpha = (1 - Math.abs(x - 0.5) * 2) * 0.5; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    } else if (tipo === "subir") {
+      const e = facil(x);
+      pinta(de, () => ctx.translate(0, -H * e)); pinta(a, () => ctx.translate(0, H * (1 - e)));
+    } else if (tipo === "alejar") {
+      pinta(a); pinta(de, () => { const s = 1 - 0.5 * facil(x); ctx.globalAlpha = 1 - x; ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2); });
+    } else if (tipo === "girar") {
+      const e = x < 0.5 ? x * 2 : (1 - x) * 2, cual = x < 0.5 ? de : a;
+      pinta(cual, () => { ctx.translate(W / 2, H / 2); ctx.rotate((x < 0.5 ? 1 : -1) * e * Math.PI * 0.5); ctx.scale(1 - 0.4 * e, 1 - 0.4 * e); ctx.translate(-W / 2, -H / 2); });
+    } else if (tipo === "desenfoque") {
+      const b = (1 - Math.abs(x - 0.5) * 2) * 26;
+      pinta(de, () => { if (Efectos.filtroOK && b > 0.5) ctx.filter = `blur(${b.toFixed(1)}px)`; });
+      pinta(a, () => { ctx.globalAlpha = suave(0.3, 0.7, x); if (Efectos.filtroOK && b > 0.5) ctx.filter = `blur(${b.toFixed(1)}px)`; });
+    } else if (tipo === "barrido" || tipo === "circulo") {
+      pinta(de);
+      pinta(a, () => {
+        ctx.beginPath(); const e = facil(x);
+        if (tipo === "circulo") ctx.arc(W / 2, H / 2, Math.hypot(W, H) * 0.5 * e, 0, Math.PI * 2);
+        else { const L = (W + H) * e; ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.lineTo(0, L); }
+        ctx.clip();
+      });
+    } else if (tipo === "glitch") {
+      pinta(x < 0.5 ? de : a);
+      const i = Math.floor(x * 30), f = 1 - Math.abs(x - 0.5) * 2;
+      if (f > 0.15) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); Efectos.aplicarFx(ctx, "glitch", i / 30, 1, 1.4 * f); ctx.restore(); }
     } else if (tipo === "papuchon") {
       // Cortina con los colores del canal: barra roja y amarilla cruzando en diagonal y el sol en el medio.
       pinta(x < 0.5 ? de : a);
@@ -159,23 +189,48 @@ const Compositor = (() => {
     } else pinta(act);
   }
 
-  function superpuesta(ctx, c, t, W, H, k) {
-    const fu = fuente(c, k), cj = c.caja; if (!fu || !cj) return;
-    const r = t - c.inicio, ap = rebote(clamp(r / 0.3, 0, 1)), al = opacidadFundido(c, t) * clamp(r / 0.15, 0, 1);
-    const m = cj.marco && cj.marco !== "ninguno" ? 10 : 0, col = { blanco: "#fff", rojo: EP.MARCA.rojo, amarillo: EP.MARCA.amarillo }[cj.marco] || "#fff";
+  // La caja de un clip de encima en el segundo t (con sus fotogramas clave, si tiene).
+  function cajaEn(c, t) { return c.caja ? Efectos.enClave(c.claves, t - c.inicio, { ...c.caja, opacidad: c.opacidad != null ? c.opacidad : 1 }) : null; }
+  // Capa de trabajo para máscara y croma (por procesador cuando el destino lo es: croma lee píxeles).
+  const capas = new Map();
+  function capa(ctx, w, h) {
+    let L = capas.get("c"); if (!L) { const c = document.createElement("canvas"); L = { c, g: c.getContext("2d", { willReadFrequently: true }) }; capas.set("c", L); }
+    if (L.c.width !== w || L.c.height !== h) { L.c.width = w; L.c.height = h; }
+    return L;
+  }
+  function superpuesta(ctx, c, t, W, H, k, esc = 1) {
+    const fu = fuente(c, k), cj = cajaEn(c, t); if (!fu || !cj) return;
+    const r = t - c.inicio, an = Efectos.animacion(c.anim, r, Proyecto.dur(c), "pop");   // los de antes entraban con pop
+    const m = cj.marco && cj.marco !== "ninguno" ? (cj.grosor != null ? cj.grosor : 10) : 0, col = { blanco: "#fff", rojo: EP.MARCA.rojo, amarillo: EP.MARCA.amarillo, negro: "#000" }[cj.marco] || "#fff";
+    const enc = c.encuadre || { modo: "cubrir" }, op = Efectos.operacion(c.mezcla), sombra = c.sombra !== false && op === "source-over";
+    const conMascara = c.mascara && c.mascara.forma && c.mascara.forma !== "ninguna", conCroma = c.croma && c.croma.activo;
+    const al = opacidadFundido(c, t) * clamp(cj.opacidad, 0, 1);
     ctx.save(); ctx.globalAlpha = al;
-    ctx.translate(cj.x + cj.ancho / 2, cj.y + cj.alto / 2); if (cj.rot) ctx.rotate(cj.rot); ctx.scale(0.6 + 0.4 * ap, 0.6 + 0.4 * ap);
+    Efectos.transformar(ctx, an, cj.x + cj.ancho / 2, cj.y + cj.alto / 2, W, H);
+    ctx.translate(cj.x + cj.ancho / 2, cj.y + cj.alto / 2); if (cj.rot) ctx.rotate(cj.rot);
     const x = -cj.ancho / 2, y = -cj.alto / 2, rad = cj.radio || 0;
-    ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
-    if (m) { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - m, y - m, cj.ancho + m * 2, cj.alto + m * 2, rad + m) : ctx.rect(x - m, y - m, cj.ancho + m * 2, cj.alto + m * 2); ctx.fill(); }
-    else { ctx.fillStyle = "#000"; ctx.fillRect(x, y, cj.ancho, cj.alto); }
-    ctx.shadowColor = "transparent";
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, cj.ancho, cj.alto, rad) : ctx.rect(x, y, cj.ancho, cj.alto); ctx.clip();
-    ctx.translate(x, y);
-    conFiltro(ctx, c, () => dibujarFuente(ctx, fu, cj.ancho, cj.alto, c.encuadre || { modo: "cubrir" }, c, t, false));
+    if (conMascara || conCroma) {
+      // El cuadro va a una capa aparte: croma → máscara; después se pega con la mezcla (y la sombra sigue la forma).
+      const pw = Math.max(1, Math.round(cj.ancho * esc)), ph = Math.max(1, Math.round(cj.alto * esc)), L = capa(ctx, pw, ph);
+      L.g.save(); L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.clearRect(0, 0, pw, ph); L.g.setTransform(esc, 0, 0, esc, 0, 0);
+      if (rad) { L.g.beginPath(); L.g.roundRect ? L.g.roundRect(0, 0, cj.ancho, cj.alto, rad) : L.g.rect(0, 0, cj.ancho, cj.alto); L.g.clip(); }
+      Efectos.color(L.g, c, () => dibujarFuente(L.g, fu, cj.ancho, cj.alto, enc, c, t, null), cj.ancho, cj.alto);
+      L.g.restore();
+      Efectos.croma(L.g, pw, ph, c.croma); Efectos.mascara(L.g, c.mascara, pw, ph);
+      if (sombra) { ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; }
+      ctx.globalCompositeOperation = op; ctx.drawImage(L.c, x, y, cj.ancho, cj.alto);
+    } else {
+      if (sombra) { ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; }
+      if (m) { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - m, y - m, cj.ancho + m * 2, cj.alto + m * 2, rad + m) : ctx.rect(x - m, y - m, cj.ancho + m * 2, cj.alto + m * 2); ctx.fill(); }
+      else if (op === "source-over" && sombra) { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, cj.ancho, cj.alto, rad) : ctx.rect(x, y, cj.ancho, cj.alto); ctx.fill(); }
+      ctx.shadowColor = "transparent";
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, cj.ancho, cj.alto, rad) : ctx.rect(x, y, cj.ancho, cj.alto); ctx.clip();
+      ctx.translate(x, y); ctx.globalCompositeOperation = op;
+      Efectos.color(ctx, c, () => dibujarFuente(ctx, fu, cj.ancho, cj.alto, enc, c, t, null), cj.ancho, cj.alto);
+    }
     ctx.restore();
     if (cj.etiqueta) {
-      ctx.save(); ctx.globalAlpha = al; ctx.font = '400 38px "Anton", Impact, sans-serif'; const tw = ctx.measureText(cj.etiqueta.toUpperCase()).width;
+      ctx.save(); ctx.globalAlpha = al * clamp(an.a, 0, 1); ctx.font = '400 38px "Anton", Impact, sans-serif'; const tw = ctx.measureText(cj.etiqueta.toUpperCase()).width;
       const ex = cj.x - m, ey = cj.y - m - 50;
       ctx.fillStyle = EP.MARCA.rojo; ctx.fillRect(ex, ey, tw + 32, 52); ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(cj.etiqueta.toUpperCase(), ex + 16, ey + 28); ctx.restore();
     }
@@ -189,7 +244,8 @@ const Compositor = (() => {
     for (const k of p.pistas) {
       if (k.oculta) continue;
       if (k.tipo === "video") principal(ctx, p, k, t, W, H, rec);
-      else if (k.tipo === "superpuesta") { for (const c of k.clips) if (t >= c.inicio && t < Proyecto.fin(c)) superpuesta(ctx, c, t, W, H, (rec.prefijo || "") + k.id); }
+      else if (k.tipo === "superpuesta") { for (const c of k.clips) if (t >= c.inicio && t < Proyecto.fin(c)) superpuesta(ctx, c, t, W, H, (rec.prefijo || "") + k.id, esc); }
+      else if (k.tipo === "fx") { for (const c of k.clips) if (t >= c.inicio && t < Proyecto.fin(c)) Efectos.aplicarFx(ctx, c.fx, t - c.inicio, c.duracion, c.fuerza != null ? c.fuerza : 1); }
       else if (k.tipo === "grafico") { for (const c of k.clips) if (t >= c.inicio && t < Proyecto.fin(c)) Plantillas.dibujarClip(ctx, c, t, W, H, rec); }
       else if (k.tipo === "subtitulos" && !rec.sinSubs) Plantillas.dibujarSubtitulos(ctx, k, t, W, H, rec.marca);
     }
@@ -197,10 +253,11 @@ const Compositor = (() => {
   }
 
   // Deja cada video exactamente en su cuadro (para exportar o con la vista en pausa).
+  // true si llegó a su cuadro; false si se cumplió el tiempo (con la app atrás puede pasar).
   function esperarSeek(v, ms = 4000) {
     return new Promise((ok) => {
-      const fin = () => { clearTimeout(tm); v.removeEventListener("seeked", fin); ok(); };
-      const tm = setTimeout(fin, ms); v.addEventListener("seeked", fin);
+      const fin = (si) => { clearTimeout(tm); v.removeEventListener("seeked", bien); ok(si); }, bien = () => fin(true);
+      const tm = setTimeout(() => fin(false), ms); v.addEventListener("seeked", bien);
     });
   }
   // Para buscar alcanza con los metadatos. Ojo: mientras busca, readyState baja a 1 y
@@ -222,8 +279,9 @@ const Compositor = (() => {
       v.play().catch(() => fin(false));
     });
   }
+  // Devuelve true si todos los videos quedaron en su cuadro (la exportación no dibuja uno viejo).
   async function ubicar(p, t, tolerancia = 0.5 / 30, jugar = false, pre = "") {
-    const espera = [];
+    const espera = []; let completo = true;
     for (const f of fuentesEn(p, t, pre)) {
       const d = Medios.datos(f.c.medio); if (!d) continue;
       if (d.tipo === "imagen") { if (!Medios.imagenYa(f.c.medio)) espera.push(Medios.imagen(f.c.medio)); continue; }
@@ -233,16 +291,17 @@ const Compositor = (() => {
       espera.push((async () => {
         await esperarListo(v);
         const fps = p.formato.fps || 30;
-        if (jugar && !document.hidden && "requestVideoFrameCallback" in v && v.paused && !v.seeking && v._mt != null && Math.abs(v.currentTime - v._mt) < 0.12 && v._mt <= f.ts + 0.5 / fps && f.ts - v._mt < 1.5) {
+        if (jugar && !document.hidden && !window.__appAtras && "requestVideoFrameCallback" in v && v.paused && !v.seeking && v._mt != null && Math.abs(v.currentTime - v._mt) < 0.12 && v._mt <= f.ts + 0.5 / fps && f.ts - v._mt < 1.5) {
           if (v._mt >= f.ts - 0.5 / fps) return;                                  // el cuadro que se ve ya es el pedido
           if (await avanzarJugando(v, f.ts, fps, f.c.velocidad || 1)) return;
         }
         if (!v.paused) v.pause();
-        if (Math.abs(v.currentTime - f.ts) > tolerancia || v.seeking) { const s = esperarSeek(v); v.currentTime = f.ts; await s; }
+        if (Math.abs(v.currentTime - f.ts) > tolerancia || v.seeking) { const s = esperarSeek(v); v.currentTime = f.ts; if (!(await s)) completo = false; }
         v._mt = v.currentTime;
       })());
     }
     await Promise.all(espera);
+    return completo;
   }
   // Recursos de dibujo para la marca vigente (letras, logo propio o el del canal).
   async function recursos(marca) {
@@ -251,5 +310,5 @@ const Compositor = (() => {
     if (marca.logoMedio) { const im = await Medios.imagen(marca.logoMedio).catch(() => null); if (im) logo = im; }
     return { ...r, logo, marca };
   }
-  return { dibujar, ubicar, fuentesEn, capasPrincipal, tiempoFuente, recursos, TRANSICIONES, FILTROS, ENCUADRES, MOVIMIENTOS, MARCOS };
+  return { dibujar, ubicar, fuentesEn, capasPrincipal, tiempoFuente, recursos, cajaEn, TRANSICIONES, FILTROS, ENCUADRES, MOVIMIENTOS, MARCOS, LIENZOS };
 })();

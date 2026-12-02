@@ -29,7 +29,12 @@ const ICONOS = {
   casa: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z|M9 22V12h6v10", varita: "M15 4V2|M15 16v-2|M8 9h2|M20 9h2|M17.8 11.8L19 13|M17.8 6.2L19 5|M3 21l9-9|M12.2 6.2L11 5",
   girar: "M23 4v6h-6|M1 20v-6h6|M3.51 9a9 9 0 0 1 14.85-3.36L23 10|M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
   recortar: "M6.13 1L6 16a2 2 0 0 0 2 2h15|M1 6.13L16 6a2 2 0 0 1 2 2v15", acortar: "M2 12h7|M6 8l4 4-4 4|M22 12h-7|M18 8l-4 4 4 4|M12 4v16",
-  espejo: "M12 3v18|M16 7l4 5-4 5z|M8 7l-4 5 4 5z",
+  superponer: "r:2,6,14,14,2|r:8,2,14,14,2", chispa: "M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z|M19 2v4|M17 4h4",
+  sticker: "c:12,12,10|M8 14s1.5 2 4 2 4-2 4-2|M9 9h.01|M15 9h.01", anim: "M3 12h4|M5 8h6|M5 16h6|c:16,12,5", mascara: "r:3,3,18,18,3|c:12,12,5",
+  croma: "M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z", opacidad: "c:12,12,9|M12 3v18|M15.5 3.7v16.6|M19 6.4v11.2", mas3: "c:5,12,1.5|c:12,12,1.5|c:19,12,1.5",
+  diamante: "M12 3l7 9-7 9-7-9z", congelar: "M12 2v20|M4.9 6l14.2 12|M4.9 18L19.1 6|M9 4l3 2 3-2|M9 20l3-2 3 2", invertir: "M11 19l-9-7 9-7z|M22 19l-9-7 9-7z",
+  candado: "r:5,11,14,10,2|M8 11V7a4 4 0 0 1 8 0v4",
+  espejo: "M12 3v18|M16 7l4 5-4 5z|M8 7l-4 5 4 5z", iman: "M6 3v8a6 6 0 0 0 12 0V3|M6 3h4v8|M14 3h4v8|M6 7h4|M14 7h4",
   izq: "M19 12H5|M12 19l-7-7 7-7", der: "M5 12h14|M12 5l7 7-7 7", foto: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z|c:12,13,4",
   archivo: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z|M14 2v6h6", centro: "c:12,12,10|c:12,12,3", reloj: "c:12,12,10|M12 6v6l4 2",
 };
@@ -97,8 +102,12 @@ const esCel = () => innerWidth < 900;
 function elegirArchivos(accept, multiple = true) {
   return new Promise((ok) => {
     const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = multiple; i.style.display = "none";
-    i.onchange = () => { ok([...i.files]); i.remove(); }; document.body.appendChild(i); i.click();
-    addEventListener("focus", () => setTimeout(() => { if (!i.files || !i.files.length) { ok([]); i.remove(); } }, 800), { once: true });
+    let listo = false; const fin = (r) => { if (listo) return; listo = true; ok(r); i.remove(); };
+    i.onchange = () => fin([...i.files]);
+    // Al cancelar, Chrome avisa con "cancel". Antes se adivinaba con el foco, y en Android el foco
+    // a veces volvía antes que el archivo elegido: el video se perdía sin avisar.
+    i.addEventListener("cancel", () => fin([]));
+    document.body.appendChild(i); i.click();
   });
 }
 async function importarArchivos(files) {
@@ -116,4 +125,31 @@ function haceTxt(ms) {
   const s = (Date.now() - ms) / 1000;
   if (s < 60) return "recién"; if (s < 3600) return `hace ${Math.floor(s / 60)} min`; if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
   return new Date(ms).toLocaleDateString("es-AR", { day: "numeric", month: "short" });
+}
+
+// ── Mientras trabaja (exportar): a los 20 s sin tocar, la pantalla queda negra y al mínimo de
+// brillo. La app sigue al frente, así termina igual de rápido, y gasta casi nada. Un toque la prende.
+let apagarPantalla = null;
+function PantallaNegra({ activo, texto, avance }) {
+  const [negra, setNegra] = useState(false), ref = useRef({ t: 0, negra: false });
+  useEffect(() => {
+    const r = ref.current; if (!activo) return;
+    const poner = (si) => { r.negra = si; setNegra(si); Plataforma.pantalla(si ? "oscura" : "despierta"); };
+    const armar = () => { clearTimeout(r.t); r.t = setTimeout(() => poner(true), 20000); };
+    const toque = () => { if (r.negra) poner(false); armar(); };
+    Plataforma.pantalla("despierta"); armar(); addEventListener("pointerdown", toque, true);
+    apagarPantalla = () => { clearTimeout(r.t); poner(true); };
+    return () => { clearTimeout(r.t); removeEventListener("pointerdown", toque, true); apagarPantalla = null; r.negra = false; setNegra(false); Plataforma.pantalla("normal"); };
+  }, [activo]);
+  if (!activo || !negra) return null;
+  return html`<div class="negra" aria-label="Pantalla apagada mientras trabaja: tocá para prenderla"><div><b>${texto || "Trabajando…"}</b>${avance != null && html`<span>${Math.round(avance)} %</span>`}<small>Sigue trabajando. Tocá para ver.</small></div></div>`;
+}
+// Un error con su detalle, para copiarlo o mandarlo: así se arregla sin adivinar.
+function CajaError({ titulo, mensaje, alReintentar }) {
+  const [copiado, setCopiado] = useState(false);
+  return html`<div class="caja-error" role="alert"><b>${titulo}</b><div class="nota">${mensaje}</div>
+    <div class="fila">${alReintentar && html`<${Boton} chico tipo="primario" onClick=${alReintentar}>Probar de nuevo<//>`}
+      <${Boton} chico icono="copiar" onClick=${async () => setCopiado(await Registro.copiar())}>${copiado ? "Copiado" : "Copiar el error"}<//>
+      ${Plataforma.android && html`<${Boton} chico icono="compartir" onClick=${() => window.AndroidPapuchon.compartirTexto(Registro.texto())}>Mandarlo<//>`}</div>
+    <div class="nota">Si sigue fallando, copiá el error y mandalo: con eso se arregla.</div></div>`;
 }
