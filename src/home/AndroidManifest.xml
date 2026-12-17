@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aura.home" android:versionCode="1" android:versionName="1.0">
+ <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="22"/>
+
+ <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+ <application android:label="Aura" android:allowBackup="false" android:icon="@drawable/aura" android:hardwareAccelerated="false" android:supportsRtl="true" android:theme="@style/Aura">
+  <activity android:name=".Home" android:launchMode="singleTask" android:excludeFromRecents="true" android:stateNotNeeded="true" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|uiMode|locale">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.HOME"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>

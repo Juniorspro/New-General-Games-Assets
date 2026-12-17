@@ -1,0 +1,9 @@
+# Source from the checkout root on Linux x86-64.
+export A64="$PWD"
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+export AURA_NDK="${AURA_NDK:-$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin}"
+export AURA_BT="${AURA_BT:-$ANDROID_HOME/build-tools/37.0.0}"
+export ANDROID_JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-22/android.jar}"
+export PATH="$AURA_BT:$AURA_NDK:$PATH"
+export UK="$A64/vendor/unkernel"
+umask 022

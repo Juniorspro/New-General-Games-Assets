@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aura.firstboot" android:versionCode="1" android:versionName="1.0">
+ <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="22"/>
+ <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+ <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+ <application android:label="Inicio de Aura" android:allowBackup="false" android:hardwareAccelerated="false" android:theme="@android:style/Theme.NoDisplay">
+  <activity android:name=".Setup" android:excludeFromRecents="true" android:exported="true">
+   <intent-filter android:priority="30">
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.HOME"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>

@@ -1,0 +1,49 @@
+on early-init
+    mkdir /dev/binderfs 0755 root root
+    mount binder binder /dev/binderfs
+    symlink /dev/binderfs/binder /dev/binder
+    chmod 0666 /dev/binderfs/binder
+    write /dev/kmsg "<4>aura: early"
+on init
+    setprop qemu.sf.lcd_density ${ro.boot.lcd_density}
+    mkdir /dev/shm 0711 root root
+    write /dev/shm/aura.video 0
+    chmod 0600 /dev/shm/aura.video
+    chown system graphics /dev/shm/aura.video
+    write /dev/aura-orientation 0
+    chmod 0644 /dev/aura-orientation
+    write /dev/shm/aura.pcm 0
+    chmod 0600 /dev/shm/aura.pcm
+    chown media audio /dev/shm/aura.pcm
+    chmod 0660 /dev/kwshm
+    chown root graphics /dev/kwshm
+    mkdir /storage/sdcard 0770 media_rw sdcard_rw
+    export EXTERNAL_STORAGE /storage/sdcard
+    symlink /storage/sdcard /sdcard
+    symlink /storage/sdcard /mnt/sdcard
+    symlink /storage/sdcard /storage/sdcard0
+    write /dev/kmsg "<4>aura: storage"
+on fs
+    setprop ro.crypto.state unencrypted
+    trigger nonencrypted
+on post-fs-data
+    mkdir /data/media 0770 media_rw sdcard_rw
+    mount none /data/media /storage/sdcard bind
+on boot
+    setprop ro.radio.noril yes
+    setprop status.battery.state Slow
+    setprop status.battery.level 5
+    setprop status.battery.level_raw 50
+    setprop status.battery.level_scale 9
+    setprop persist.sys.strictmode.visual 0
+    setprop persist.sys.strictmode.disable 1
+    write /dev/kmsg "<4>aura: boot"
+on property:sys.boot_completed=1
+    write /dev/kmsg "<4>aura_ready"
+    start aurad
+service aurad /system/bin/aurad
+    class main
+    disabled
+    seclabel u:r:init:s0
+    user root
+    group root shell
