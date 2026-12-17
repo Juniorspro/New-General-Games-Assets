@@ -136,8 +136,11 @@ export class Media {
       else stop=setTimeout(()=>idle.abort(),24000)
      },14000)
     }
-    await this.waitOnline()
     if(this.signal.aborted||!await this.slot(s))break
+    // Wait inside the concurrency limit. A disconnect may happen while this
+    // job is queued. Holding its lane keeps all pending jobs off the wire.
+    await this.waitOnline()
+    if(this.signal.aborted){this.slots--;this.dispatch();break}
     try{
      const preferred=from[n%from.length],now=performance.now()
      base=(this.penalty.get(preferred)||0)>now?(from.find(u=>(this.penalty.get(u)||0)<=now)||preferred):preferred
