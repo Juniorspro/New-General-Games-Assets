@@ -2,9 +2,11 @@
 
 Android 5.1.1 ARM64 en un único HTML, con escritorio, teclado, notas, calculadora, dibujo, archivos, audio y un instalador de APK. Android corre dentro de una máquina virtual WebAssembly en tu navegador. Las apps y el disco de datos se quedan en el dispositivo.
 
-**[Descargar el HTML ligero](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64.html)** · **[Descargar el ZIP sin conexión](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64-Offline.zip)** · [Sumas SHA-256](SHA256SUMS)
+**[Descargar el HTML ligero en ZIP](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64.zip)** · **[Descargar el ZIP sin conexión](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64-Offline.zip)** · [Sumas SHA-256](SHA256SUMS)
 
 ![Escritorio de Aura en Full HD con la barra de instalación y guardado](docs/Escritorio.png)
+
+[Probar en el navegador](https://rawcdn.githack.com/Juniorspro/New-General-Games-Assets/01c13dc7a4c5bfaf7dc9bebf18ce80fe325bd8b4/Aura-Lite-64.html) · Elegí **Open the page** en el aviso de GitHack. El enlace usa un servicio externo con publicidad y una sola CPU virtual. Para pruebas con tus propios APK, usá el archivo local.
 
 ## Qué descargar
 
@@ -14,7 +16,7 @@ Android 5.1.1 ARM64 en un único HTML, con escritorio, teclado, notas, calculado
 | HTML ligero con descarga completa | 90,6 MB de bloques | Seleccioná Ajustes → Descarga → Completa antes de iniciar. Guardá el HTML en tu dispositivo. |
 | ZIP sin conexión | 92,0 MB | Extraé el archivo y usá el HTML de 121,0 MB. Ya contiene el sistema entero. |
 
-Los tamaños están en unidades decimales. El HTML sin conexión ocupa algo más porque incorpora los bloques como texto Base64. Las dos versiones usan la misma imagen del sistema. La carpeta de fuentes se descarga por separado si querés reconstruirlo.
+El [HTML ligero suelto](Aura-Lite-64.html) también se puede guardar desde GitHub. Si ves código en lugar de una descarga, usá el ZIP. Los tamaños están en unidades decimales. El HTML sin conexión ocupa algo más porque incorpora los bloques como texto Base64. Las dos versiones usan la misma imagen del sistema. La carpeta de fuentes se descarga por separado si querés reconstruirlo.
 
 ## Cómo arrancar
 
