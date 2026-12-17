@@ -72,12 +72,22 @@ El inicio se midió desde que se pulsó el botón. En la prueba de conexión len
 
 ### Rendimiento en 1080p y 900p
 
-Primero se midió la pantalla virtual en 1920 × 1080. Las pruebas se hicieron en Chromium 156 de escritorio bajo Linux, en modo sin ventana, con gráficos por software y un refresco del navegador cercano a 60 Hz. Se usaron dos CPU virtuales, 1088 MiB de memoria y 300 Hz virtuales. Estos resultados no predicen los FPS de un juego ni el rendimiento de un celular concreto.
+En un equipo con recursos suficientes, probá **1920 × 1080, cuatro CPU virtuales, 240 Hz y WebGL turbo** desde el servidor local. En esta prueba, bajar a 1600 × 900 mejoró la fluidez en 3,5 FPS con los demás ajustes iguales.
 
-- **Prisma64** dibujó una escena 3D en OpenGL ES 2.0. El promedio de diez muestras centrales de un segundo fue de 49,6 actualizaciones de Android y 35,5 cuadros dibujados por el navegador por segundo.
-- **Pulso64** envió un dibujo a una superficie nativa 200,4 veces por segundo durante diez segundos. El navegador dibujó cerca de 39 cuadros por segundo en el tramo central.
+Prisma64 dibujó una escena 3D en OpenGL ES 2.0 dentro de Android. Cada fila resume una ejecución en Chromium 156 de escritorio bajo Linux, en modo sin ventana, con gráficos por software, refresco del navegador cercano a 60 Hz y 1088 MiB para la máquina virtual. Los promedios corresponden a las muestras centrales del medidor, tomadas aproximadamente una vez por segundo.
 
-Con la misma configuración en **1600 × 900**, Prisma64 promedió 74 actualizaciones de Android y 44,3 cuadros dibujados por el navegador por segundo. Pulso64 midió 237,2 envíos por segundo durante diez segundos. Para jugar, probá primero 900p con WebGL turbo. Si preferís más detalle, elegí 1080p.
+| Resolución | CPU virtuales | Refresco virtual | Android, cuadros/s | Navegador, FPS |
+| --- | ---: | ---: | ---: | ---: |
+| 1600 × 900 | 2 | 240 Hz | 76,1 | **46,3** |
+| 1600 × 900 | 4 | 240 Hz | 71,8 | **50,7** |
+| 1600 × 900 | 2 | 300 Hz | 74,0 | **44,3** |
+| 1920 × 1080 | 2 | 240 Hz | 56,9 | **38,7** |
+| 1920 × 1080 | 4 | 240 Hz | 54,7 | **47,2** |
+| 1920 × 1080 | 2 | 300 Hz | 49,6 | **35,5** |
+
+[Ver las muestras de Prisma64](docs/Prisma64.csv). Probá el medidor con tu propia app. El rendimiento depende del dispositivo y del tipo de escena. Estas mediciones se hicieron en una computadora y queda pendiente la prueba en un teléfono físico.
+
+Pulso64 hizo una prueba distinta. Durante diez segundos envió un dibujo sencillo a una superficie nativa, con dos CPU y 300 Hz virtuales. Midió 200,4 envíos por segundo en 1080p y 237,2 en 900p. En 1080p el navegador dibujó cerca de 39 cuadros por segundo en el tramo central de la prueba.
 
 Para comprobar el código de los parámetros de los sombreadores, usá `node tools/test_uniforms.mjs` tras generar los archivos de gráficos. Las dos aplicaciones de diagnóstico se probaron fuera de la imagen de Android.
 
