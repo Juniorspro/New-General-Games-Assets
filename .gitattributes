@@ -1,0 +1,8 @@
+a64/*.bin -text -diff -delta
+sources/*.xz.* -text -diff -delta
+sources/*.zip -text -diff -delta
+sources/*.bz2 -text -diff -delta
+*.webp -text -diff
+*.woff2 -text -diff
+*.gz -text -diff
+*.txt -text
