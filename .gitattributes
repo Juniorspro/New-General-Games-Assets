@@ -6,3 +6,5 @@ sources/*.bz2 -text -diff -delta
 *.woff2 -text -diff
 *.gz -text -diff
 *.txt -text
+
+/Aura-Lite-64-Offline.zip -text -diff -delta
