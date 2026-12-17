@@ -30,12 +30,17 @@ def build():
  t=t.replace('mount rootfs rootfs / ro remount','').replace('mount rootfs rootfs / shared rec','')
  p.write_text(t)
  p=r/'default.prop'
- prop(p,p.read_text(),{'ro.debuggable':0,'persist.sys.usb.config':'none','debug.egl.hw':0,'ro.sf.lcd_density':200,'ro.radio.noril':'yes','debug.sf.nobootanimation':1,'ro.config.low_ram':'true','qemu.hw.mainkeys':1,'qemu.gles':0,'ro.kernel.qemu':1,'dalvik.vm.dex2oat-filter':'speed','dalvik.vm.extra-opts':'-Xnorelocate'})
+ prop(p,p.read_text(),{'ro.debuggable':0,'persist.sys.usb.config':'none','debug.egl.hw':0,'ro.sf.lcd_density':200,'ro.radio.noril':'yes','debug.sf.nobootanimation':1,'ro.config.low_ram':'true','qemu.hw.mainkeys':1,'qemu.gles':0,'ro.kernel.qemu':1,'dalvik.vm.dex2oat-filter':'speed','dalvik.vm.extra-opts':'-Xnorelocate',
+  'dalvik.vm.heapstartsize':'8m','dalvik.vm.heapgrowthlimit':'128m','dalvik.vm.heapsize':'256m',
+  'dalvik.vm.heaptargetutilization':'0.75','dalvik.vm.heapminfree':'512k','dalvik.vm.heapmaxfree':'8m'})
  for folder,items in {'app':'PackageInstaller Provision KeyChain UserDictionaryProvider DocumentsUI','priv-app':'DefaultContainerService ExternalStorageProvider FusedLocation InputDevices MediaProvider Settings SettingsProvider Shell SystemUI DownloadProvider ContactsProvider TelephonyProvider ProxyHandler'}.items():
   for item in items.split():
    if (tree/folder/item).is_dir():copy(tree/folder/item,s/folder/item,True)
  for folder in ['bin','etc','fonts','lib64','framework','usr']:
   copy(tree/folder,s/folder,True)
+ framework=s/'framework/framework-res.apk'
+ copy(P('work/storagemap/framework-res.apk'),framework)
+ framework.chmod(0o644)
  for f in ['lib64/libwebviewchromium.so','bin/su','bin/adb','bin/qemu-props','bin/qemud','bin/schedtest','bin/pngtest','bin/run-as','etc/permissions/android.software.webview.xml']:(s/f).unlink(missing_ok=True)
  for pat in ['lib64/hw/*.ranchu*.so','lib64/hw/*.goldfish*.so','lib64/egl/*emulation.so','lib64/lib*emugl*','lib64/lib*emulation*','etc/permissions/android.hardware.*']:
   for f in s.glob(pat):f.unlink()

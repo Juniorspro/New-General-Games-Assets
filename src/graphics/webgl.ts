@@ -284,7 +284,9 @@ class GLES{
    if(x<0)return
    const location=this.locations.get(x)
    if(!location){this.fault=gl.INVALID_OPERATION;return}
-   const Float=k.includes('f')
+   // The word "Uniform" also has an f. Only the type suffix tells us
+   // whether the payload is float or integer (including texture units).
+   const Float=/fv?$/.test(k)
    if(k.endsWith('v')){
     const data=Float?new Float32Array(b.buffer,b.byteOffset,b.byteLength>>>2):new Int32Array(b.buffer,b.byteOffset,b.byteLength>>>2)
     if(k.startsWith('UniformMatrix'))gl[method](location,!!z,data)

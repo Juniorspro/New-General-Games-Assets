@@ -17,18 +17,26 @@ on init
     chown media audio /dev/shm/aura.pcm
     chmod 0660 /dev/kwshm
     chown root graphics /dev/kwshm
-    mkdir /storage/sdcard 0770 media_rw sdcard_rw
-    export EXTERNAL_STORAGE /storage/sdcard
-    symlink /storage/sdcard /sdcard
-    symlink /storage/sdcard /mnt/sdcard
-    symlink /storage/sdcard /storage/sdcard0
+    mkdir /mnt/shell/emulated 0700 shell shell
+    mkdir /storage/emulated 0555 root root
+    export EXTERNAL_STORAGE /storage/emulated/legacy
+    export EMULATED_STORAGE_SOURCE /mnt/shell/emulated
+    export EMULATED_STORAGE_TARGET /storage/emulated
+    symlink /storage/emulated/legacy /sdcard
+    symlink /storage/emulated/legacy /mnt/sdcard
+    symlink /storage/emulated/legacy /storage/sdcard
+    symlink /storage/emulated/legacy /storage/sdcard0
+    symlink /mnt/shell/emulated/0 /storage/emulated/legacy
     write /dev/kmsg "<4>aura: storage"
 on fs
     setprop ro.crypto.state unencrypted
     trigger nonencrypted
 on post-fs-data
-    mkdir /data/media 0770 media_rw sdcard_rw
-    mount none /data/media /storage/sdcard bind
+    mkdir /data/media 0770 media_rw media_rw
+    mkdir /data/media/0 0770 media_rw media_rw
+service sdcard /system/bin/sdcard -u 1023 -g 1023 -l -t 2 /data/media /mnt/shell/emulated
+    class main
+    seclabel u:r:sdcardd:s0
 on boot
     setprop ro.radio.noril yes
     setprop status.battery.state Slow

@@ -109,7 +109,9 @@ export class Media {
    hadPart=true
    if(part.size>0&&part.size<f.size){
     s.bytes.set(new Uint8Array(await part.arrayBuffer()))
-    at=kept=part.size
+    // Reading a partial file takes longer than a cache miss. Requeue it
+    // ahead of untouched blocks so boot never waits behind the whole bank.
+    at=kept=part.size;s.urgent=true
     this.reused+=at;this.partial.set(i,at)
    }
   }catch{}

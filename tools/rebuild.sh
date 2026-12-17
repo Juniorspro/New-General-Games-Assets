@@ -5,6 +5,7 @@ source tools/env
 (cd sources && sha256sum -c SHA256SUMS)
 python3 tools/prepare.py
 bash tools/apps.sh home keyboard startup
+bash tools/storage.sh
 bash tools/touch.sh
 bash tools/service.sh
 bash tools/bridge.sh -DAURA_GL

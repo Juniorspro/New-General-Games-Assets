@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a fresh source build. Only the Android image and Wasmdroid
-bundle come from the network. The upstream SDK and signing keys stay local."""
+"""Prepare the pinned Android image and Wasmdroid SDK for an Aura build."""
 from pathlib import Path as P
 import hashlib,os,subprocess as sp,sys,shutil,zipfile,tarfile,gzip
 from concurrent.futures import ThreadPoolExecutor

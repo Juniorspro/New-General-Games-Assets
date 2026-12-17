@@ -42,6 +42,12 @@ bash tools/rebuild.sh
 
 The script fetches the original AOSP system image and Wasmdroid distribution over HTTPS. Their hashes are pinned in `tools/prepare.py`. To work from local downloads place the two original ZIPs in `vendor` before running the script. Use `bash tools/rebuild.sh --system` to stop after generating the VM adapter and `work/system.erofs`. To save build time while experimenting with the compression stage omit `--best` from the packaging command.
 
+The Android SDK emulator uses a **public AOSP test signing identity**. The system is suitable for local tests with trusted software only. Never use that identity for personal or release signing. The build keeps the keys outside Git.
+
+The compiled storage configuration in `src/storage` selects Android's emulated volume. `tools/storage.sh` checks the exact upstream framework package and the two standard emulator test-signing inputs from the [AOSP 5.1.1 build tree](https://android.googlesource.com/platform/build/+/android-5.1.1_r25/target/product/security/). It verifies the Android v1 signature, the original signer identity, and the contents of all non-signature entries. The sole resource changed is `res/xml/storage_list.xml`. The stock Android sdcard service exposes that volume to apps using the guest's own FUSE mount. The web page never mounts a directory from the host computer.
+
+After `tools/graphics.sh`, run `node tools/test_uniforms.mjs` to check all 19 integer, floating-point and matrix uniform mappings used by the GLES 2.0 bridge.
+
 The build creates new signing keys for Aura, its keyboard and first-run helper. Keep the contents of `work/` local. The choice of signing keys, ZIP timestamps, linker and Android tools can change the resulting hashes. A new ROM needs its own manifest and HTML. Use a separate origin or browser profile for rebuilt systems signed with different keys.
 
 The anonymous, compressed page layout in `sources/layout.gz` contains hashes of read-only system pages and their first-read priorities. It schedules startup data. Unmatched pages stay available through the remaining compressed blocks. The packer deduplicates identical 4 KiB pages and generates zero pages without storing them. The decoder runs in browser workers. It checks XZ CRC32 and each downloaded part is authenticated against a SHA-256 digest from the distribution's HTML. User applications, writable disks, RAM snapshots and personal data are excluded from the image build.

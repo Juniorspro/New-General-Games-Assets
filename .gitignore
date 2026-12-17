@@ -17,3 +17,6 @@ __pycache__/
 *.ss
 *.kwsnap*
 *.kwsparse*
+
+*.pk8
+*.pem
