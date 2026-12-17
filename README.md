@@ -1,20 +1,20 @@
 # Aura Lite 64
 
-Android 5.1.1 ARM64 en un único HTML, con escritorio, teclado, notas, calculadora, dibujo, archivos, audio y un instalador de APK. Android corre dentro de una máquina virtual WebAssembly en tu navegador. Las apps y el disco de datos se quedan en el dispositivo.
+Android 5.1.1 ARM64 en un único HTML, con escritorio, teclado, notas, calculadora, dibujo, archivos, audio y un instalador de APK. Android corre dentro de una máquina virtual WebAssembly en tu navegador. Las apps y el disco de datos se quedan en el dispositivo. La versión actual admite el almacenamiento compartido de Android y corrige la selección de texturas en WebGL.
 
 **[Descargar el HTML ligero en ZIP](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64.zip)** · **[Descargar el ZIP sin conexión](https://github.com/Juniorspro/New-General-Games-Assets/raw/refs/heads/aura-lite/Aura-Lite-64-Offline.zip)** · [Sumas SHA-256](SHA256SUMS)
 
 ![Escritorio de Aura en Full HD con la barra de instalación y guardado](docs/Escritorio.png)
 
-[Probar en el navegador](https://rawcdn.githack.com/Juniorspro/New-General-Games-Assets/01c13dc7a4c5bfaf7dc9bebf18ce80fe325bd8b4/Aura-Lite-64.html) · Elegí **Open the page** en el aviso de GitHack. El enlace usa un servicio externo con publicidad y una sola CPU virtual. Para pruebas con tus propios APK, usá el archivo local.
+[Probar en el navegador](https://rawcdn.githack.com/Juniorspro/New-General-Games-Assets/ad5ebaf6d8ea0790f41e39cfa3e793c4312d1533/Aura-Lite-64.html) · Elegí **Open the page** en el aviso de GitHack. El enlace usa un servicio externo con publicidad y una sola CPU virtual. Para pruebas con tus propios APK, usá el archivo local.
 
 ## Qué descargar
 
 | Opción | Descarga | Cuándo conviene |
 | --- | ---: | --- |
-| HTML ligero | 167 kB | Carga unos 57,7 MB la primera vez y pide otros bloques cuando hacen falta. |
-| HTML ligero con descarga completa | 90,6 MB de bloques | Seleccioná Ajustes → Descarga → Completa antes de iniciar. Guardá el HTML en tu dispositivo. |
-| ZIP sin conexión | 92,0 MB | Extraé el archivo y usá el HTML de 121,0 MB. Ya contiene el sistema entero. |
+| HTML ligero | 167 kB | Carga unos 57,8 MB la primera vez y pide otros bloques cuando hacen falta. |
+| HTML ligero con descarga completa | 90,8 MB de bloques | Seleccioná Ajustes → Descarga → Completa antes de iniciar. Guardá el HTML en tu dispositivo. |
+| ZIP sin conexión | 92,1 MB | Extraé el archivo y usá el HTML de 121,2 MB. Ya contiene el sistema entero. |
 
 El [HTML ligero suelto](Aura-Lite-64.html) también se puede guardar desde GitHub. Si ves código en lugar de una descarga, usá el ZIP. Los tamaños están en unidades decimales. El HTML sin conexión ocupa algo más porque incorpora los bloques como texto Base64. Las dos versiones usan la misma imagen del sistema. La carpeta de fuentes se descarga por separado si querés reconstruirlo.
 
@@ -42,7 +42,9 @@ Abrí **http://127.0.0.1:8722/**. El servidor incluido sirve ese HTML únicament
 - La instalación rápida reduce el trabajo de compilación. La opción **Optimizar ejecución** dedica más tiempo a instalar y puede acelerar el uso posterior.
 - Las bibliotecas exclusivamente x86_64, x86 o ARM de 32 bits requieren otro sistema. Los archivos XAPK, APKS y paquetes divididos necesitan una versión universal en un solo APK.
 - La compatibilidad con OpenGL ES 2.0 es experimental. WebGL compatible ofrece una segunda ruta de presentación. Android funciona sin red, servicios de Google ni WebView. Una aplicación que exija estas funciones o una versión posterior puede fallar.
-- **Usá únicamente APK de confianza.** Android 5.1.1 es antiguo y funciona con SELinux en modo permisivo. Esta edición está pensada para pruebas. Evitá iniciar sesión, introducir contraseñas o guardar datos sensibles.
+- **Usá únicamente APK de confianza.** Android 5.1.1 es antiguo y funciona con SELinux en modo permisivo y claves públicas de prueba de AOSP. Esta edición está pensada para pruebas. Evitá iniciar sesión, introducir contraseñas o guardar datos sensibles.
+
+Las apps pueden acceder al almacenamiento compartido de Android según sus permisos. Esa unidad pertenece a la máquina virtual. En la memoria administrada por Android, el límite de crecimiento es de 128 MiB por aplicación y el máximo es de 256 MiB para las que solicitan memoria ampliada.
 
 ## Guardado y controles
 
@@ -56,7 +58,28 @@ Usá el mismo navegador, perfil y origen para recuperar tus datos. Abrir desde u
 
 El medidor separa los cuadros enviados por Android de los dibujados por el navegador. Los 240 o 300 Hz configurables son un objetivo de refresco virtual. Los FPS visibles dependen del hardware, la pantalla, el navegador y la app.
 
-La prueba de la distribución completa en Chromium de escritorio descargó y verificó los 128 bloques de GitHub. Con dos CPU virtuales y 1920 × 1080 llegó al escritorio en 45,6 s. Reanudó desde el disco local en 4,9 s con la red desconectada. El equipo de prueba usaba un navegador sin ventana y gráficos de software. Los tiempos no predicen el rendimiento de un celular concreto.
+### Tiempos medidos
+
+| Prueba | Hasta el escritorio | Condiciones |
+| --- | ---: | --- |
+| HTML sin conexión | 33,3 s | 2 CPU virtuales, 1080p y los archivos en la propia computadora. |
+| Vuelta desde suspensión local | 3,7 s | Misma sesión con dos aplicaciones ARM64 instaladas. |
+| Lanzador público de GitHack | 40,5 s | 1 CPU virtual y 77 bloques de GitHub. |
+| Wi-Fi simulado de 5 Mbps | 120,4 s | 130 ms de latencia, seis conexiones y un corte de seis segundos. |
+| Descarga completa | 47,1 s | 2 CPU virtuales, 1080p y los 128 bloques de GitHub. |
+
+El inicio se midió desde que se pulsó el botón. En la prueba de conexión lenta, el siguiente arranque normal usó los bloques en caché y tardó 28,0 s sin red. En otra prueba se interrumpió la descarga y se recargó la página. GitHub respondió con HTTP 206 para los seis bloques parciales y continuó desde el byte solicitado.
+
+### Rendimiento en 1080p y 900p
+
+Primero se midió la pantalla virtual en 1920 × 1080. Las pruebas se hicieron en Chromium 156 de escritorio bajo Linux, en modo sin ventana, con gráficos por software y un refresco del navegador cercano a 60 Hz. Se usaron dos CPU virtuales, 1088 MiB de memoria y 300 Hz virtuales. Estos resultados no predicen los FPS de un juego ni el rendimiento de un celular concreto.
+
+- **Prisma64** dibujó una escena 3D en OpenGL ES 2.0. El promedio de diez muestras centrales de un segundo fue de 49,6 actualizaciones de Android y 35,5 cuadros dibujados por el navegador por segundo.
+- **Pulso64** envió un dibujo a una superficie nativa 200,4 veces por segundo durante diez segundos. El navegador dibujó cerca de 39 cuadros por segundo en el tramo central.
+
+Con la misma configuración en **1600 × 900**, Prisma64 promedió 74 actualizaciones de Android y 44,3 cuadros dibujados por el navegador por segundo. Pulso64 midió 237,2 envíos por segundo durante diez segundos. Para jugar, probá primero 900p con WebGL turbo. Si preferís más detalle, elegí 1080p.
+
+Para comprobar el código de los parámetros de los sombreadores, usá `node tools/test_uniforms.mjs` tras generar los archivos de gráficos. Las dos aplicaciones de diagnóstico se probaron fuera de la imagen de Android.
 
 [Créditos y licencias](legal/README.md) · [Instrucciones para compilar y verificar los bloques](BUILD.md) · [Fuentes](sources)
 
