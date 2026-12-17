@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/outfit": "5.3.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "0.28.2"
+  }
+}
